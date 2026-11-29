@@ -485,10 +485,38 @@ export class AuthController {
 
   @PublicApi()
   @Post('phone/send-otp')
-  @ApiOperation({ description: 'Send a 6-digit OTP to the given phone number via SMS.' })
-  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto) {
+  @ApiOperation({
+    description:
+      'Send a 6-digit OTP to the given phone number via SMS. An existing admin account receives a session token instead.',
+  })
+  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto, @Res() response: Response) {
+    const admin = await this.authService.getAdminByPhone(dto.phone_number);
+    if (admin) {
+      const tokenPayload: ITenant = {
+        id: admin.user.id,
+        email: admin.user.email,
+        roles: admin.roles,
+        created_at: admin.user.created_at,
+      };
+      const { authToken, refreshToken, authTokenAge } =
+        this.issueSessionCookies(response, tokenPayload);
+
+      return response.status(HttpStatus.OK).json({
+        success: true,
+        data: {
+          auth_token: {
+            value: authToken,
+            type: TOKENS.auth_token,
+            life: Date.now() + authTokenAge,
+          },
+          refresh_token: refreshToken,
+        },
+        message: 'Logged in successfully.',
+      });
+    }
+
     const result = await this.authService.sendPhoneOtp(dto.phone_number);
-    return { success: true, ...result };
+    return response.status(HttpStatus.OK).json({ success: true, ...result });
   }
 
   @PublicApi()

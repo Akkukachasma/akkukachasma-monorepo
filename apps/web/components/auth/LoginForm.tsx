@@ -47,7 +47,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ forAdmin = false }) => {
 
   const onSendOtp = (values: SendFormValues) => {
     sendMutation.mutate(values.phone_number, {
-      onSuccess: () => {
+      onSuccess: (data) => {
+        if (data?.data?.auth_token) return;
         setPhoneNumber(values.phone_number);
         verifyForm.setValue("phone_number", values.phone_number);
         setStep("otp");

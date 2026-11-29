@@ -13,10 +13,20 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   app.setGlobalPrefix('/v1');
 
-  const allowedOrigins = config
-    .getOrThrow<string>('ALLOWED_ORIGINS')
-    .split(',')
-    .map((s) => s.trim());
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        ...config
+          .getOrThrow<string>('ALLOWED_ORIGINS')
+          .split(',')
+          .map((s) => s.trim()),
+        'https://akkukachasma.com',
+        'https://www.akkukachasma.com',
+        'http://akkukachasma.com',
+        'http://www.akkukachasma.com',
+      ].filter(Boolean),
+    ),
+  );
 
   const allowedHeaders = config
     .getOrThrow<string>('ALLOWED_HEADERS')

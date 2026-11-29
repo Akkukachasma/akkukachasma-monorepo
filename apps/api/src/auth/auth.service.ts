@@ -243,6 +243,28 @@ export class AuthService {
 
   // ─── Phone OTP Auth ───────────────────────────────────────────────────────
 
+  /**
+   * Admin phones skip SMS. The SMS gateway is unreachable from the server,
+   * and only an existing, active admin user may receive a session this way.
+   */
+  async getAdminByPhone(
+    phoneNumber: string,
+  ): Promise<{ user: any; roles: string[] } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { phone_number: phoneNumber },
+    });
+    if (!user) return null;
+    if (user.deleted_at) {
+      throw new BadRequestException({
+        success: false,
+        message: 'Your account has been blocked by the administrator.',
+      });
+    }
+    const roles = await this.rbacService.getRolesForUser(user.id);
+    if (!roles.includes('admin')) return null;
+    return { user, roles };
+  }
+
   async sendPhoneOtp(phoneNumber: string): Promise<{ message: string }> {
     // Check if user exists and is not deleted
     const existingUser = await this.prisma.user.findUnique({
