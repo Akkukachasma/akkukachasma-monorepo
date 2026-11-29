@@ -150,6 +150,17 @@ jobs:
             package.json \
             "$SERVER:$REMOTE/"
 
+          # The lockfile is checked against every workspace package.json.
+          # The server copies stay stale unless these travel with the lockfile.
+          rsync -avz --relative -e "$SSH_CMD" \
+            apps/api/package.json \
+            apps/web/package.json \
+            apps/docs/package.json \
+            packages/eslint-config/package.json \
+            packages/typescript-config/package.json \
+            packages/ui/package.json \
+            "$SERVER:$REMOTE/"
+
           rsync -avz --delete -e "$SSH_CMD" \
             api-dist/ \
             "$SERVER:$REMOTE/apps/api/dist/"
