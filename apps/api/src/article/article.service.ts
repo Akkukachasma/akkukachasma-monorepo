@@ -1,5 +1,6 @@
 // src/article/article.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   IWithTransactionClient,
   PrismaService,
@@ -9,6 +10,11 @@ import { UpdateArticleDto } from './dto/update-article.dto';
 import { Prisma } from '@prisma/client';
 import { FileService } from '../file/file.service';
 import { estimateArticleReadingTimeMinutes } from './article-reading-time.util';
+import {
+  renderArticleImageUrls,
+  storeArticleImageKeys,
+  stripCompressionNotes,
+} from './article-image-src.util';
 
 interface IUpdateArticleDto extends IWithTransactionClient {
   article_id: string;
@@ -32,7 +38,52 @@ export class ArticleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fileService: FileService,
+    private readonly config: ConfigService,
   ) {}
+
+  private imageLocation() {
+    return {
+      region: this.config.get<string>('AWS_REGION') ?? '',
+      bucket: this.config.get<string>('AWS_BUCKET_NAME') ?? '',
+    };
+  }
+
+  private storedContent(html: string) {
+    const { region, bucket } = this.imageLocation();
+    return storeArticleImageKeys(stripCompressionNotes(html), region, bucket);
+  }
+
+  private renderedContent<T extends { content?: string | null }>(article: T): T {
+    if (!article?.content) return article;
+    const { region, bucket } = this.imageLocation();
+    return {
+      ...article,
+      content: renderArticleImageUrls(article.content, region, bucket),
+    };
+  }
+
+  private listSelect(thumbnail: Prisma.ArticleSelect['thumbnail']): Prisma.ArticleSelect {
+    return {
+      id: true,
+      created_at: true,
+      updated_at: true,
+      title: true,
+      slug: true,
+      description: true,
+      keywords: true,
+      seo_title: true,
+      views: true,
+      reading_time: true,
+      status: true,
+      thumbnail_alt: true,
+      tags: true,
+      shape_ids: true,
+      category_ids: true,
+      thumbnail,
+      shapes: true,
+      categories: true,
+    };
+  }
 
   private applyReadingTimeFallback<T extends ArticleWithContent>(article: T): T {
     if (article.reading_time != null) {
@@ -46,10 +97,12 @@ export class ArticleService {
 
   async create({ createArticleDto, prisma = this.prisma }: ICreate) {
     const { thumbnail, ...rest } = createArticleDto;
-    const reading_time = estimateArticleReadingTimeMinutes(rest.content);
+    const content = this.storedContent(rest.content);
+    const reading_time = estimateArticleReadingTimeMinutes(content);
     return prisma.article.create({
       data: {
         ...rest,
+        content,
         slug: rest.slug,
         reading_time,
         ...(thumbnail && {
@@ -72,13 +125,9 @@ export class ArticleService {
       skip: (page - 1) * page_size,
       orderBy: [{ created_at: 'desc' }, { updated_at: 'desc' }],
       take: page_size,
-      include: {
-        thumbnail: true,
-        shapes: true,
-        categories: true,
-      },
+      select: this.listSelect(true),
     });
-    return rows.map((row) => this.applyReadingTimeFallback(row));
+    return rows;
   }
 
   async findPopularArticles() {
@@ -88,11 +137,9 @@ export class ArticleService {
       orderBy: {
         views: 'desc',
       },
-      include: {
-        thumbnail: { select: this.prisma.getFileSelection() },
-      },
+      select: this.listSelect({ select: this.prisma.getFileSelection() }),
     });
-    return rows.map((row) => this.applyReadingTimeFallback(row));
+    return rows;
   }
 
   async findOne(id: string) {
@@ -104,7 +151,7 @@ export class ArticleService {
         categories: true,
       },
     });
-    return row ? this.applyReadingTimeFallback(row) : null;
+    return row ? this.renderedContent(this.applyReadingTimeFallback(row)) : null;
   }
 
   async findOneBySlug(slug: string) {
@@ -116,7 +163,7 @@ export class ArticleService {
         categories: true,
       },
     });
-    return row ? this.applyReadingTimeFallback(row) : null;
+    return row ? this.renderedContent(this.applyReadingTimeFallback(row)) : null;
   }
 
   async update({
@@ -131,9 +178,9 @@ export class ArticleService {
       }),
     };
     if (updateArticleDto.content !== undefined) {
-      data.reading_time = estimateArticleReadingTimeMinutes(
-        updateArticleDto.content,
-      );
+      const content = this.storedContent(updateArticleDto.content);
+      data.content = content;
+      data.reading_time = estimateArticleReadingTimeMinutes(content);
     }
     return prisma.article.update({
       where: { id: article_id },

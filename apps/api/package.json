@@ -20,6 +20,7 @@
     "db:generate": "bunx prisma generate",
     "db:migrate-wishlist-pc": "bun run scripts/migrate-wishlist-product-color.ts",
     "seed": "bun run prisma/seeds/index.ts",
+    "articles:migrate-images": "ts-node -r tsconfig-paths/register scripts/migrate-article-base64-images.ts",
     "prisma/seeds": "bun run prisma/seeds/index.ts",
     "puppeteer:install": "bunx puppeteer browsers install chrome"
   },

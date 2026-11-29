@@ -8,9 +8,6 @@ import { useAppDispatch } from "@/store";
 import { IFile, IRecordMeta, ISeparatedProduct } from "@/lib/types";
 import { Skeleton } from "../ui/skeleton";
 import { setItemToDelete } from "@/store/articles/data.slice";
-import { capitalizeFirstLetter } from "@/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Badge } from "../ui/badge";
 import { ArchiveIcon, PaperPlaneIcon } from "@radix-ui/react-icons";
@@ -20,7 +17,7 @@ export interface IArticle extends IRecordMeta {
   title: string;
   seo_title: string;
   description: string;
-  content: string;
+  content?: string;
   thumbnail_alt?: string;
   category_ids?: string[];
   shape_ids?: string[];
@@ -39,9 +36,8 @@ interface ListItemProps {
 }
 
 const ListItem: React.FC<ListItemProps> = ({ data }) => {
-  const { id, ...rest } = data || {};
+  const { id } = data || {};
   const dispatch = useAppDispatch();
-  const router = useRouter();
   const { mutate: update, isPending: updating } = useUpdate(data?.id || "");
 
   if (!data) {
@@ -51,16 +47,20 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
   return (
     <Card className="overflow-hidden">
       <CardContent className="!p-0 h-full flex flex-col">
-        <Avatar className="rounded-none w-full min-h-52 flex-shrink-0">
-          <AvatarImage
-            src={data?.thumbnail?.url}
-            alt={"Image for power type"}
-          />
-          <AvatarFallback>
-            {data.title?.charAt(0)?.toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex-grow px-4 pb-4 pt-2 flex flex-col">
+        <div className="relative aspect-video w-full shrink-0 bg-muted">
+          {data.thumbnail?.url ? (
+            <img
+              src={data.thumbnail.url}
+              alt={data.thumbnail_alt || data.title}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-2xl font-semibold text-muted-foreground">
+              {data.title?.charAt(0)?.toUpperCase()}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-grow flex-col px-4 pb-4 pt-2">
           <div className="flex-grow">
             <Badge
               variant={
@@ -84,11 +84,11 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
                   ? "Unpublished"
                   : "Archived"}
             </Badge>
-            <h3 className="text-lg font-semibold text-gray-800 capitalize">
+            <h3 className="mt-2 line-clamp-2 text-lg font-semibold text-gray-800">
               {data?.title}
             </h3>
-            <p className="text-sm text-gray-500 line-clamp-2">
-              {capitalizeFirstLetter(data?.seo_title)}
+            <p className="line-clamp-2 text-sm text-gray-500">
+              {data?.description}
             </p>
           </div>
           <div className="flex items-baseline flex-shrink-0">
@@ -97,12 +97,17 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
                 variant="ghost"
                 size="icon"
                 disabled={updating}
+                aria-label={
+                  data?.status === "PUBLISHED"
+                    ? "Revert to draft"
+                    : "Publish this post"
+                }
                 title={
                   data?.status === "PUBLISHED"
                     ? "Revert to draft"
-                    : "Publish this post."
+                    : "Publish this post"
                 }
-                className="bg-success/10 hover:bg-success text-success hover:text-white ease-linear duration-300"
+                className="bg-success/10 text-success duration-300 ease-linear hover:bg-success hover:text-white"
                 onClick={() =>
                   update({
                     status:
@@ -112,7 +117,7 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
               >
                 <PaperPlaneIcon className="-rotate-[30deg]" />
               </Button>
-              <Button variant="secondary" size="icon" asChild>
+              <Button variant="secondary" size="icon" aria-label="Edit article" title="Edit article" asChild>
                 <Link href={`/manage/articles/${id}`} prefetch>
                   <EditIcon />
                 </Link>
@@ -121,12 +126,17 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
                 variant="ghost"
                 size="icon"
                 disabled={updating}
+                aria-label={
+                  data?.status === "ARCHIVED"
+                    ? "Restore article"
+                    : "Archive article"
+                }
                 title={
                   data?.status === "ARCHIVED"
                     ? "Restore article"
-                    : "Archive article."
+                    : "Archive article"
                 }
-                className="bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white ease-linear duration-300"
+                className="bg-amber-500/10 text-amber-700 duration-300 ease-linear hover:bg-amber-500 hover:text-white"
                 onClick={() =>
                   update({
                     status: data?.status === "ARCHIVED" ? "DRAFT" : "ARCHIVED",
@@ -138,6 +148,8 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="Delete article"
+                title="Delete article"
                 onClick={() =>
                   dispatch(
                     setItemToDelete({
@@ -146,7 +158,7 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
                     }),
                   )
                 }
-                className="bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white ease-linear duration-300"
+                className="bg-red-600/10 text-red-600 duration-300 ease-linear hover:bg-red-600 hover:text-white"
               >
                 <DeleteIcon />
               </Button>
@@ -160,23 +172,18 @@ const ListItem: React.FC<ListItemProps> = ({ data }) => {
 
 const ListItemSkeleton = () => {
   return (
-    <Card>
-      <CardContent className="pt-6 h-full flex flex-col gap-2">
-        <div className="flex flex-col gap-4">
-          <Skeleton className="size-[100px]" />
-          <div className="flex-grow flex flex-col gap-2">
-            <Skeleton className="w-2/3" />
-            <div className="flex flex-col gap-1">
-              <Skeleton className="h-2" />
-              <Skeleton className="h-2 w-4/5" />
-              <Skeleton className="h-2 w-1/3" />
-            </div>
-          </div>
-        </div>
-        <div className="flex items-baseline flex-grow">
-          <div className="flex items-end justify-end gap-2 flex-grow h-full">
-            <Skeleton className="size-[40px] bg-secondary" />
-            <Skeleton className="size-[40px] bg-destructive/10" />
+    <Card className="overflow-hidden">
+      <CardContent className="flex h-full flex-col !p-0">
+        <Skeleton className="aspect-video w-full rounded-none" />
+        <div className="flex flex-col gap-2 p-4">
+          <Skeleton className="h-5 w-16" />
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-4 w-full" />
+          <div className="flex justify-end gap-2 pt-2">
+            <Skeleton className="size-9" />
+            <Skeleton className="size-9" />
+            <Skeleton className="size-9" />
+            <Skeleton className="size-9" />
           </div>
         </div>
       </CardContent>

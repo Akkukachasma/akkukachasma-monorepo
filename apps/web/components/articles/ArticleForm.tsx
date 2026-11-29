@@ -27,11 +27,17 @@ import useShapes from "@/lib/queries/admin/shapes/useItems";
 import useCategories from "@/lib/queries/admin/categories/useItems";
 import useFetch from "@/lib/hooks/use-fetch";
 import ENDPOINTS from "@/lib/endpoints";
-import { IArticle } from "./ListItem";
+import { ArticleStatus, IArticle } from "./ListItem";
+import { Badge } from "../ui/badge";
 import { useRouter } from "next/navigation";
 import useSessionStorage from "@/hooks/use-session-storage";
 import { IFile } from "@/lib/types";
 import useUpload from "@/lib/mutations/useUpload";
+import {
+  compressImageFile,
+  compressionLabel,
+  stripCompressionNotes,
+} from "@/lib/images/compress-image";
 
 interface ArticleFormProps {
   id?: string;
@@ -54,6 +60,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
       content: "",
       keywords: [],
       shape_ids: [],
+      status: "DRAFT",
     },
     mode: "onBlur",
     resolver: zodResolver(formSchema),
@@ -78,25 +85,38 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
     label: s.title,
   }));
 
+  const [thumbnailCompression, setThumbnailCompression] = React.useState<
+    string | null
+  >(null);
   const { mutate: upload, isPending: uploading } = useUpload();
   const { mutate: update, isPending: updating } = useUpdate(id);
   const { mutate: create, isPending: creating } = useCreate();
   const isPending = updating || creating;
+  const status = form.watch("status");
+  const [intent, setIntent] = React.useState<"save" | "publish" | null>(null);
 
   const onSubmit = (data: z.infer<typeof formSchema>) => {
+    const payload = {
+      ...data,
+      content: stripCompressionNotes(data.content ?? ""),
+    };
     if (id) {
-      update(data, { onSuccess: () => router.replace("/manage/articles") });
+      update(payload, { onSuccess: () => router.replace("/manage/articles") });
     } else {
-      create(data, { onSuccess: () => router.replace("/manage/articles") });
+      create(payload, { onSuccess: () => router.replace("/manage/articles") });
     }
   };
-  const handleCancel = () => {
-    if (id) {
-      router.replace("/manage/articles");
-      if (uploadedImage) removeUploadedImageFromSession();
-    } else {
-      form.setValue("status", "DRAFT");
-    }
+  const discard = () => {
+    removeUploadedImageFromSession();
+    router.replace("/manage/articles");
+  };
+
+  const saveAs = (next: ArticleStatus, nextIntent: "save" | "publish") => {
+    form.setValue("status", next);
+    void form.handleSubmit((values) => {
+      setIntent(nextIntent);
+      onSubmit(values);
+    })();
   };
 
   React.useEffect(() => {
@@ -110,6 +130,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
         category_ids: data?.category_ids || [],
         slug: data?.slug,
         keywords: data?.keywords,
+        status: data?.status || "DRAFT",
       });
     }
   }, [data, form]);
@@ -128,9 +149,14 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
     <Form {...form}>
       <form
         className="w-full grid grid-cols-12 gap-6"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={form.handleSubmit((values) => {
+          setIntent("save");
+          onSubmit(values);
+        })}
       >
-        <div className="col-span-12 lg:col-span-8 flex flex-col gap-2">
+        <div className="col-span-12 flex flex-col gap-4 lg:col-span-8">
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Cover image</p>
           <FileInput
             onChange={(files) => {
               if (
@@ -138,36 +164,56 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
                 !isNaN(files?.length) &&
                 files?.length > 0
               ) {
-                upload(
-                  { files, name: "thumbnail" },
-                  {
-                    onSuccess: (data) => {
-                      setUploadedImage({
-                        id: data[0].id,
-                        url: data[0].url,
-                        fieldname: data[0].fieldname,
-                        is_temp: data[0].is_temp,
-                      });
-                    },
+                void Promise.all(files.map((file) => compressImageFile(file))).then(
+                  (compressed) => {
+                    const note = compressed
+                      .map((image) => compressionLabel(image))
+                      .join("\n");
+                    upload(
+                      {
+                        files: compressed.map((image) => image.file),
+                        name: "thumbnail",
+                      },
+                      {
+                        onSuccess: (data) => {
+                          setThumbnailCompression(note);
+                          setUploadedImage({
+                            id: data[0].id,
+                            url: data[0].url,
+                            fieldname: data[0].fieldname,
+                            is_temp: data[0].is_temp,
+                          });
+                        },
+                      },
+                    );
                   },
                 );
               }
             }}
-            className="h-96 lg:h-[30rem]"
+            className="aspect-video h-auto w-full max-w-md"
           >
             <FilePreview
               file={null}
+              imageClassName="object-contain"
               {...(uploadedImage && {
                 defaultValue: {
                   type: "image",
                   url: uploadedImage?.url,
                 },
               })}
-              className="size-full grid place-content-center"
+              className="grid size-full place-content-center bg-muted/40"
             >
-              <DragDropIcon className="size-[25px]" />
+              <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+                <DragDropIcon className="size-[25px]" />
+                <span>Click or drop a cover image</span>
+              </div>
             </FilePreview>
           </FileInput>
+          {thumbnailCompression && (
+            <p className="whitespace-pre-line text-[11px] leading-4 text-muted-foreground">
+              {thumbnailCompression}
+            </p>
+          )}
           <p className="text-[11px] text-secondary-foreground/70 mt-2">
             Thumbnail: use{" "}
             <span className="font-medium text-foreground/80">
@@ -175,15 +221,19 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
             </span>{" "}
             (16∶9) or larger for sharp listing cards; JPG, PNG, or WebP.
           </p>
+          </div>
           <FormField
             name="title"
             control={form.control}
             render={({ field }) => (
               <FormItem>
+                <FormLabel className="text-sm font-medium">
+                  Title
+                </FormLabel>
                 <FormControl>
                   <Textarea
-                    placeholder="Enter Blog Title Here..."
-                    className="!min-h-fit text-3xl border-none font-bold placeholder:text-muted-foreground/60 shadow-none"
+                    placeholder="Article title"
+                    className="!min-h-fit border bg-background text-2xl font-semibold shadow-sm placeholder:text-muted-foreground/60"
                     value={field.value}
                     onChange={(event) => {
                       form.setValue("slug", generateSlug(event.target.value));
@@ -191,6 +241,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
                     }}
                   />
                 </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
@@ -198,53 +249,39 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
             name="content"
             control={form.control}
             render={({ field }) => (
-              <FormItem className="col-span-8 pt-6">
+              <FormItem>
+                <FormLabel className="text-sm font-medium">
+                  Article
+                </FormLabel>
                 <FormControl>
                   <TextEditor
-                    placeholder="Enter Blog Title Here..."
+                    placeholder="Write the article..."
                     value={field.value}
                     onChange={field.onChange}
                   />
                 </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
         </div>
 
-        <div className="col-span-12 lg:col-span-4 bg-white p-5 shadow-md flex flex-col-reverse lg:flex-col justify-around rounded-lg gap-6">
-          <div className="w-full flex gap-2">
-            <Button
-              type={id ? "button" : "submit"}
-              variant="secondary"
-              className="flex-grow"
-              size="lg"
-              onClick={() => handleCancel()}
-            >
-              {id ? "Discard" : "Save draft"}
-            </Button>
-            <Button
-              onClick={() => form.setValue("status", "PUBLISHED")}
-              size="lg"
-              type="submit"
-              className="w-[120px] flex-shrink-0"
-            >
-              <ProcessIndicator
-                isProcessing={isPending}
-                btnText={id ? "Save" : "Publish"}
-              />
-            </Button>
+        <div className="col-span-12 flex flex-col gap-5 rounded-lg border border-border bg-card p-5 text-card-foreground shadow-sm lg:col-span-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">Status</p>
+            <Badge variant={statusVariant(status)}>{statusLabel(status)}</Badge>
           </div>
-          <div className="flex-grow flex flex-col gap-8">
+          <div className="flex flex-col gap-5">
             <FormField
               name="seo_title"
               control={form.control}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
+                  <FormLabel className="text-sm font-medium">
                     Title (For SEO)
                   </FormLabel>
                   <FormControl>
-                    <Input placeholder="Enter here..." {...field} />
+                    <Input placeholder="Title used in search results" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -255,13 +292,13 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
               control={form.control}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
+                  <FormLabel className="text-sm font-medium">
                     Description (SEO Friendly)
                   </FormLabel>
                   <FormControl>
                     <Textarea
-                      className="h-32 text-xs"
-                      placeholder="Enter description here..."
+                      className="h-28 text-sm"
+                      placeholder="Short summary for the blog card"
                       {...field}
                     />
                   </FormControl>
@@ -274,11 +311,11 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
               control={form.control}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
+                  <FormLabel className="text-sm font-medium">
                     Slug
                   </FormLabel>
                   <FormControl>
-                    <Textarea placeholder="enter-custom-slug" {...field} />
+                    <Input placeholder="article-title" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -289,8 +326,8 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
               name="keywords"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
-                    keywords
+                  <FormLabel className="text-sm font-medium">
+                    Keywords
                   </FormLabel>
                   <FormControl>
                     <MultiTextInput
@@ -299,9 +336,10 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
                       onChange={field.onChange}
                     />
                   </FormControl>
-                  <FormMessage className="text-[10px] text-secondary-foreground/50">
-                    ! Enter comma, for adding keyword!
-                  </FormMessage>
+                  <FormMessage />
+                  <p className="text-[11px] text-muted-foreground">
+                    Type a keyword, then press comma to add it.
+                  </p>
                 </FormItem>
               )}
             />
@@ -310,7 +348,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
               name="shape_ids"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
+                  <FormLabel className="text-sm font-medium">
                     Select Shapes
                   </FormLabel>
                   <FormControl>
@@ -321,9 +359,10 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
                       options={shapeOptions || []}
                     />
                   </FormControl>
-                  <FormMessage className="text-[10px] text-secondary-foreground/50">
-                    ! Select shapes once from dropdown!
-                  </FormMessage>
+                  <FormMessage />
+                  <p className="text-[11px] text-muted-foreground">
+                    Optional. Pick the frame shapes this article mentions.
+                  </p>
                 </FormItem>
               )}
             />
@@ -332,7 +371,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
               name="category_ids"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
+                  <FormLabel className="text-sm font-medium">
                     Select Categories
                   </FormLabel>
                   <FormControl>
@@ -343,40 +382,80 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ id = "" }) => {
                       options={categoryOptions || []}
                     />
                   </FormControl>
-                  <FormMessage className="text-[10px] text-secondary-foreground/50">
-                    ! Select category once from dropdown!
-                  </FormMessage>
+                  <FormMessage />
+                  <p className="text-[11px] text-muted-foreground">
+                    Optional. Choose the categories this article belongs to.
+                  </p>
                 </FormItem>
               )}
             />
-            {/* <FormField
-              control={form.control}
-              name="product_ids"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-sm text-secondary-foreground/80">
-                    Select Products
-                  </FormLabel>
-                  <FormControl>
-                    <MultiSelect
-                      id="products-input"
-                      value={field.value}
-                      onChange={field.onChange}
-                      options={dataValueProps}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-[10px] text-secondary-foreground/50">
-                    ! Select products once from dropdown!
-                  </FormMessage>
-                </FormItem>
-              )}
-            /> */}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              disabled={isPending}
+              onClick={discard}
+            >
+              Discard
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              disabled={isPending}
+              onClick={() =>
+                saveAs(
+                  status === "PUBLISHED" || status === "ARCHIVED"
+                    ? status
+                    : "DRAFT",
+                  "save",
+                )
+              }
+            >
+              <ProcessIndicator
+                isProcessing={isPending && intent === "save"}
+                btnText={
+                  status === "PUBLISHED" || status === "ARCHIVED"
+                    ? "Save"
+                    : "Save draft"
+                }
+              />
+            </Button>
+            {status !== "PUBLISHED" && (
+              <Button
+                type="button"
+                className="flex-1"
+                disabled={isPending}
+                onClick={() => saveAs("PUBLISHED", "publish")}
+              >
+                <ProcessIndicator
+                  isProcessing={isPending && intent === "publish"}
+                  btnText="Publish"
+                />
+              </Button>
+            )}
           </div>
         </div>
       </form>
     </Form>
   );
 };
+
+function statusLabel(status: ArticleStatus | undefined) {
+  if (status === "PUBLISHED") return "Live";
+  if (status === "ARCHIVED") return "Archived";
+  return "Draft";
+}
+
+function statusVariant(
+  status: ArticleStatus | undefined,
+): "success" | "secondary" | "destructive" {
+  if (status === "PUBLISHED") return "success";
+  if (status === "ARCHIVED") return "destructive";
+  return "secondary";
+}
 
 export const generateSlug = (str: string) => {
   try {

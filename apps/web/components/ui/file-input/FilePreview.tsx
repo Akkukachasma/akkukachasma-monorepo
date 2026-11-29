@@ -15,6 +15,7 @@ interface FilePreviewProps {
     width: number;
     height: number;
   };
+  imageClassName?: string;
 }
 
 const FilePreview: React.FC<FilePreviewProps> = ({
@@ -24,6 +25,7 @@ const FilePreview: React.FC<FilePreviewProps> = ({
   file,
   defaultValue,
   imagePreviewSize = { width: 200, height: 600 },
+  imageClassName = "",
 }) => {
   return (
     <div
@@ -60,7 +62,7 @@ const FilePreview: React.FC<FilePreviewProps> = ({
               alt="Image"
               width={imagePreviewSize.width}
               height={imagePreviewSize.height}
-              className="w-full h-full"
+              className={twMerge("h-full w-full", imageClassName)}
             />
           )}
           {defaultValue?.type?.includes("pdf") && (
