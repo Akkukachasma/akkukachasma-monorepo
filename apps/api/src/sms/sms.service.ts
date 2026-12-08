@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import dns from 'node:dns';
+import { setDefaultResultOrder } from 'node:dns';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 
 /**
@@ -18,7 +18,7 @@ const SMS_TIMEOUT_MS = 10_000;
 
 // The production host has no IPv6 route. Prefer IPv4 so the SOCKS agent does
 // not hand an unreachable AAAA address to the tunnel.
-dns.setDefaultResultOrder('ipv4first');
+setDefaultResultOrder('ipv4first');
 
 @Injectable()
 export class SmsService {
