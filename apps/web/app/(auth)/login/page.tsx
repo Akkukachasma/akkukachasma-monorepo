@@ -2,7 +2,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import AuthHeader from "@/components/navigation/AuthHeader";
 import Footer from "@/components/navigation/Footer";
 import Logo from "@/components/navigation/Logo";
-import { isMobileDevice } from "@/lib/server";
+import { checkToken, isMobileDevice, whichUserLand } from "@/lib/server";
 import {
   Shield,
   TagIcon,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import React from "react";
 export const metadata: Metadata = {
   title: "Login - Akku Ka Chasma | Wholesale Eyewear Dashboard",
@@ -64,8 +65,43 @@ export const metadata: Metadata = {
     google: "your-verification-code", // Add if you have one
   },
 };
-export default async function LoginPage() {
+/** Only allow same-origin paths; map legacy /c/* routes. */
+function safeRedirect(from: string | undefined): string | null {
+  if (!from) return null;
+  try {
+    const decoded = decodeURIComponent(from);
+    if (
+      !decoded.startsWith("/") ||
+      decoded.startsWith("//") ||
+      decoded.startsWith("/\\")
+    ) {
+      return null;
+    }
+    if (decoded.startsWith("/c/")) return decoded.slice(3);
+    if (decoded === "/c") return "/";
+    return decoded;
+  } catch {
+    return null;
+  }
+}
 
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string }>;
+}) {
+  // Already signed in? Send them to their destination instead of the OTP form.
+  const token = await checkToken();
+  if (token) {
+    const { isCustomer, isOperator } = await whichUserLand();
+    if (isCustomer || isOperator) {
+      const params = await searchParams;
+      const target =
+        safeRedirect(params?.from) ??
+        (isOperator ? "/manage" : "/customers/account");
+      redirect(target);
+    }
+  }
 
   const isMobile = await isMobileDevice();
 

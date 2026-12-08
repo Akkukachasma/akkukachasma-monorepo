@@ -4,15 +4,16 @@ import { RequestError, getApiClient, getErrorMessage } from "@/lib/api";
 import { toast } from "@/lib/hooks/use-toast";
 import { useSearchParams } from "next/navigation";
 
-function getRedirectPath(from: string | null): string {
-  if (!from?.startsWith("/")) return "/";
+function getRedirectPath(from: string | null, fallback: string): string {
+  if (!from?.startsWith("/")) return fallback;
   try {
     const decoded = decodeURIComponent(from);
+    if (decoded.startsWith("//") || decoded.startsWith("/\\")) return fallback;
     if (decoded.startsWith("/c/")) return decoded.slice(3);
-    if (decoded === "/c") return "/";
+    if (decoded === "/c") return fallback;
     return decoded;
   } catch {
-    return "/";
+    return fallback;
   }
 }
 
@@ -42,7 +43,14 @@ const useVerifyPhoneOtp = () => {
         } catch {
           // Don't block redirect
         }
-        window.location.href = getRedirectPath(from);
+        const roles: string[] = data?.data?.roles ?? [];
+        const fallback =
+          roles.includes("admin") || roles.includes("staff")
+            ? "/manage"
+            : roles.includes("customer")
+              ? "/customers/account"
+              : "/";
+        window.location.href = getRedirectPath(from, fallback);
       }
     },
     onError: (err: RequestError) => {
