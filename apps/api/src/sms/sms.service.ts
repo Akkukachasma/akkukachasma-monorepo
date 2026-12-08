@@ -1,23 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import { Agent as HttpAgent } from 'node:http';
-import { Agent as HttpsAgent } from 'node:https';
+import dns from 'node:dns';
+import { SocksProxyAgent } from 'socks-proxy-agent';
 
 /**
- * SpearUC blocks the production VPS IP at the network level, so SMS calls are
- * relayed through a small VPS that can reach login4.spearuc.com.
- * Override with SMS_API_URL if the relay changes.
+ * SpearUC blocks the production VPS IP at the network level. SMS calls go
+ * through an SSH SOCKS tunnel to the office VPS, which can reach SpearUC.
+ * The office VPS only sees encrypted TLS traffic; the API code stays here.
+ * Override with SMS_API_URL / SMS_SOCKS_PROXY if the tunnel changes.
  */
 const DEFAULT_SMS_API_URL =
-  'http://210.79.129.163:8090/MOBILE_APPS_API/sms_api.php';
+  'https://login4.spearuc.com/MOBILE_APPS_API/sms_api.php';
 
+const DEFAULT_SOCKS_PROXY = 'socks5://127.0.0.1:1080';
 const SMS_TIMEOUT_MS = 10_000;
 
-// The production host has no IPv6 route; force IPv4 so Node does not waste
-// time on an AAAA attempt before falling back.
-const ipv4Agent = new HttpAgent({ family: 4 });
-const ipv4SecureAgent = new HttpsAgent({ family: 4 });
+// The production host has no IPv6 route. Prefer IPv4 so the SOCKS agent does
+// not hand an unreachable AAAA address to the tunnel.
+dns.setDefaultResultOrder('ipv4first');
 
 @Injectable()
 export class SmsService {
@@ -27,12 +28,16 @@ export class SmsService {
   private readonly sender: string;
   private readonly templateId: string;
   private readonly apiUrl: string;
+  private readonly socksAgent: SocksProxyAgent;
 
   constructor(private readonly config: ConfigService) {
     this.authKey = this.config.get<string>('SMS_AUTH_KEY') ?? '';
     this.sender = this.config.get<string>('SMS_SENDER_ID') ?? '';
     this.templateId = this.config.get<string>('SMS_TEMPLATE_ID') ?? '';
     this.apiUrl = this.config.get<string>('SMS_API_URL') ?? DEFAULT_SMS_API_URL;
+    this.socksAgent = new SocksProxyAgent(
+      this.config.get<string>('SMS_SOCKS_PROXY') ?? DEFAULT_SOCKS_PROXY,
+    );
   }
 
   async sendOtp(phoneNumber: string, otp: string): Promise<boolean> {
@@ -49,8 +54,7 @@ export class SmsService {
           t_id: this.templateId,
         },
         timeout: SMS_TIMEOUT_MS,
-        httpAgent: ipv4Agent,
-        httpsAgent: ipv4SecureAgent,
+        httpsAgent: this.socksAgent,
       });
 
       // SpearUC returns HTTP 200 with {"status":"error"} for auth/IP errors.
