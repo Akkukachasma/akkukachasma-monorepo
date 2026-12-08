@@ -2,6 +2,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import AuthHeader from "@/components/navigation/AuthHeader";
 import Footer from "@/components/navigation/Footer";
 import Logo from "@/components/navigation/Logo";
+import { resolvePostLoginPath } from "@/lib/auth-redirect";
 import { checkToken, isMobileDevice, whichUserLand } from "@/lib/server";
 import {
   Shield,
@@ -65,26 +66,6 @@ export const metadata: Metadata = {
     google: "your-verification-code", // Add if you have one
   },
 };
-/** Only allow same-origin paths; map legacy /c/* routes. */
-function safeRedirect(from: string | undefined): string | null {
-  if (!from) return null;
-  try {
-    const decoded = decodeURIComponent(from);
-    if (
-      !decoded.startsWith("/") ||
-      decoded.startsWith("//") ||
-      decoded.startsWith("/\\")
-    ) {
-      return null;
-    }
-    if (decoded.startsWith("/c/")) return decoded.slice(3);
-    if (decoded === "/c") return "/";
-    return decoded;
-  } catch {
-    return null;
-  }
-}
-
 export default async function LoginPage({
   searchParams,
 }: {
@@ -96,10 +77,8 @@ export default async function LoginPage({
     const { isCustomer, isOperator } = await whichUserLand();
     if (isCustomer || isOperator) {
       const params = await searchParams;
-      const target =
-        safeRedirect(params?.from) ??
-        (isOperator ? "/manage" : "/customers/account");
-      redirect(target);
+      const roles = isOperator ? ["admin"] : ["customer"];
+      redirect(resolvePostLoginPath(params?.from, roles));
     }
   }
 

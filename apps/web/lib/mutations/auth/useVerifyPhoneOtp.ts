@@ -2,20 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import ENDPOINTS from "@/lib/endpoints";
 import { RequestError, getApiClient, getErrorMessage } from "@/lib/api";
 import { toast } from "@/lib/hooks/use-toast";
+import { resolvePostLoginPath } from "@/lib/auth-redirect";
 import { useSearchParams } from "next/navigation";
-
-function getRedirectPath(from: string | null, fallback: string): string {
-  if (!from?.startsWith("/")) return fallback;
-  try {
-    const decoded = decodeURIComponent(from);
-    if (decoded.startsWith("//") || decoded.startsWith("/\\")) return fallback;
-    if (decoded.startsWith("/c/")) return decoded.slice(3);
-    if (decoded === "/c") return fallback;
-    return decoded;
-  } catch {
-    return fallback;
-  }
-}
 
 const useVerifyPhoneOtp = () => {
   const api = getApiClient();
@@ -44,13 +32,7 @@ const useVerifyPhoneOtp = () => {
           // Don't block redirect
         }
         const roles: string[] = data?.data?.roles ?? [];
-        const fallback =
-          roles.includes("admin") || roles.includes("staff")
-            ? "/manage"
-            : roles.includes("customer")
-              ? "/customers/account"
-              : "/";
-        window.location.href = getRedirectPath(from, fallback);
+        window.location.href = resolvePostLoginPath(from, roles);
       }
     },
     onError: (err: RequestError) => {
