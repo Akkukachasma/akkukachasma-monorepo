@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import http from 'node:http';
-import https from 'node:https';
+import { Agent as HttpAgent } from 'node:http';
+import { Agent as HttpsAgent } from 'node:https';
 
 /**
  * SpearUC blocks the production VPS IP at the network level, so SMS calls are
@@ -16,8 +16,8 @@ const SMS_TIMEOUT_MS = 10_000;
 
 // The production host has no IPv6 route; force IPv4 so Node does not waste
 // time on an AAAA attempt before falling back.
-const ipv4Agent = new http.Agent({ family: 4 });
-const ipv4SecureAgent = new https.Agent({ family: 4 });
+const ipv4Agent = new HttpAgent({ family: 4 });
+const ipv4SecureAgent = new HttpsAgent({ family: 4 });
 
 @Injectable()
 export class SmsService {
