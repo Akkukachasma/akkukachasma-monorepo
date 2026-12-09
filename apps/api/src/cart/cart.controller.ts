@@ -44,7 +44,6 @@ import {
 import { ActivityLoggerService } from '../activity/activity-logger.service';
 import { PopularityService } from '../popularity/popularity.service';
 import { PrescriptionType } from '@prisma/client';
-import { Cacheable } from '../cache/cache.decorator';
 import { InvalidateCache } from '../cache/invalidate-cache.decorator';
 import { INVALIDATE_ON_CART_MUTATION } from '../cache/cache-invalidation.presets';
 
@@ -255,7 +254,6 @@ export class CartController {
   @Get()
   @PublicApi()
   @Header('Cache-Control', 'no-store')
-  @Cacheable({ ttl: 60, scope: 'user' })
   @ApiOperation({
     description:
       'Use to get all items in cart. Guest read: requires _aksid. When no session, returns empty cart.',
@@ -316,7 +314,6 @@ export class CartController {
   @Get('checkout-preview')
   @PublicApi()
   @Header('Cache-Control', 'no-store')
-  @Cacheable({ ttl: 60, scope: 'user' })
   @ApiOperation({
     description:
       'Cart data for checkout page (guest or logged-in). Returns full pricing (GST, delivery, total). When no session, returns empty cart.',
