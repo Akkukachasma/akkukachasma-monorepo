@@ -55,6 +55,7 @@ const ItemForm: React.FC = () => {
       slug: "",
       ...(product && { color_ids: [] }),
       description: "",
+      meta_description: "",
       frame_material_id: "",
       frame_size: [],
       frame_style: FrameStyle.FULL_FRAME,
@@ -123,6 +124,7 @@ const ItemForm: React.FC = () => {
       form.reset({
         category_id: product.category_id,
         description: product.description,
+        meta_description: product.meta_description,
         frame_material_id: product.frame_material_id,
         frame_size: product.frame_size,
         frame_style: product.frame_style,
@@ -614,6 +616,28 @@ const ItemForm: React.FC = () => {
             )}
           />
           {/* end of description */}
+
+          {/* meta description */}
+          <FormField
+            control={form.control}
+            name="meta_description"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Meta Description</FormLabel>
+                <FormControl>
+                  <Textarea
+                    placeholder="SEO meta description (optional)"
+                    {...field}
+                  />
+                </FormControl>
+                <FormDescription>
+                  Used for search results and social previews.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          {/* end of meta description */}
         </FormGroup>
 
         {/* Footer with buttons */}

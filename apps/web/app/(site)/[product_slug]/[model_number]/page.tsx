@@ -93,6 +93,7 @@ export async function generateMetadata({
     product.model_name?.trim() ||
     decodeURIComponent(product_slug.replace(/-/g, " "));
   const description =
+    product.meta_description?.trim() ||
     plainProductDescription(product.description) ||
     `Buy ${product.model_name ?? heading} online at ${SITE_NAME}. ₹${product.price} (MRP ₹${product.listing_price}).`;
   const ogImage = getProductOgImage(product, model_number);

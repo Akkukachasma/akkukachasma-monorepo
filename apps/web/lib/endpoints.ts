@@ -105,6 +105,24 @@ const ENDPOINTS = {
           `products/colors/${product_color_id}/images`,
         create: (product_id: string) => `products/${product_id}/colors`,
       },
+      bulk_import: {
+        template: "admin/products/import/template",
+        sample_template: "admin/products/import/template?variant=sample",
+        failure_template: "admin/products/import/template?variant=failure",
+        create: "admin/products/import",
+        images: "admin/products/import/images",
+        history: (queryString?: string) =>
+          `admin/products/import${queryString ? "?" + queryString : ""}`,
+        status: (jobId: string) => `admin/products/import/${jobId}`,
+        rows: (jobId: string, queryString?: string) =>
+          `admin/products/import/${jobId}/rows${
+            queryString ? "?" + queryString : ""
+          }`,
+        report: (jobId: string) =>
+          `admin/products/import/${jobId}/report.csv`,
+        missing_images: "admin/products/import/images/missing.csv",
+        cancel: (jobId: string) => `admin/products/import/${jobId}/cancel`,
+      },
     },
     articles: {
       fetch_all: (queryString?: string) =>

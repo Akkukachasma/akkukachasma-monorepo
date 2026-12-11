@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { CacheInterceptor } from './cache.interceptor';
 import { CacheService } from './cache.service';
 
+@Global()
 @Module({
   providers: [
     CacheService,

@@ -28,6 +28,8 @@ export class PrismaService extends PrismaClient {
       key: true,
       url: true,
       fieldname: true,
+      alt_text: true,
+      image_slot: true,
     };
   }
 

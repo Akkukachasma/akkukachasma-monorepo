@@ -12,7 +12,8 @@ import {
   type ProductListStockTab,
 } from "@/store/products/data.slice";
 import React from "react";
-import { Search } from "lucide-react";
+import Link from "next/link";
+import { Search, Upload } from "lucide-react";
 
 const STOCK_TABS: { id: ProductListStockTab; label: string }[] = [
   { id: "all", label: "All variants" },
@@ -78,6 +79,13 @@ const HeaderButton = () => {
             aria-label="Search products"
           />
         </div>
+
+        <Button asChild variant="outline" className="h-9 shrink-0 gap-2">
+          <Link href="/manage/products/import">
+            <Upload className="size-4" />
+            Bulk import
+          </Link>
+        </Button>
 
         <Button
           type="button"

@@ -51,6 +51,7 @@ export const formSchema = z.object({
   slug: z.string(),
   seo_title: z.string(),
   description: z.string(),
+  meta_description: z.string().optional(),
   tags: z.array(z.string()),
   model_name: z.string(),
   gender: z.enum([Gender.MALE, Gender.FEMALE, Gender.UNISEX, Gender.OTHER]),

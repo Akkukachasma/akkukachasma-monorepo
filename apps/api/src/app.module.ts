@@ -54,6 +54,7 @@ import { HttpExceptionFilter } from './app.exception-filter';
 import { NotificationModule } from './notifications/notifications.module';
 import { HeroMediaModule } from './hero-media/hero-media.module';
 import { ProductColorEmbeddingModule } from './product-color-embedding/product-color-embedding.module';
+import { ProductImportModule } from './product-import/product-import.module';
 
 
 @Module({
@@ -105,6 +106,7 @@ import { ProductColorEmbeddingModule } from './product-color-embedding/product-c
     NotificationModule,
     HeroMediaModule,
     ProductColorEmbeddingModule,
+    ProductImportModule,
     RbacModule,
     RoleModule,
   ],

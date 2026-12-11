@@ -50,6 +50,8 @@ export interface IFile {
   id: string;
   url: string;
   fieldname: string;
+  alt_text?: string | null;
+  image_slot?: number | null;
   is_temp?: boolean;
 }
 export interface IUser {

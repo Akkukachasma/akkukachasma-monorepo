@@ -38,6 +38,14 @@ export class CreateProductDto {
   @IsString()
   description: string;
 
+  @ApiPropertyOptional({
+    description: 'SEO meta description for the product page',
+    example: 'Shop premium designer rimless eyeglasses at Akku Ka Chasma.',
+  })
+  @IsString()
+  @IsOptional()
+  meta_description?: string;
+
   @ApiProperty({
     description: 'Product tags for better searchability',
     example: ['designer', 'rimless', 'lightweight'],

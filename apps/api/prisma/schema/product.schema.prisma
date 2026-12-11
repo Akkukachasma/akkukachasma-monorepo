@@ -26,6 +26,7 @@ model Product {
   seo_title                 String
   slug                      String         @unique //product slug
   description               String
+  meta_description          String?
   tags                      String[]
   model_name                String
   is_featured               Boolean        @default(false)

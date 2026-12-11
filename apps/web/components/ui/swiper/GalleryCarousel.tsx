@@ -52,7 +52,7 @@ const GalleryCarousel: React.FC<GalleryCarouselProps> = ({
                 <div className="flex h-full w-full items-center justify-center px-2 py-3">
                   <Image
                     src={image.url}
-                    alt="Product"
+                    alt={image.alt_text ?? "Product"}
                     width={900}
                     height={1200}
                     priority
@@ -94,7 +94,7 @@ const GalleryCarousel: React.FC<GalleryCarouselProps> = ({
               <div className="relative aspect-square w-full cursor-pointer rounded-md border-2 border-transparent overflow-hidden hover:border-muted-foreground/30 transition-colors">
                 <Image
                   src={image.url}
-                  alt="product thumbnail"
+                  alt={image.alt_text ?? "product thumbnail"}
                   width={96}
                   height={96}
                   className="h-full w-full object-contain"
@@ -122,7 +122,7 @@ const GalleryCarousel: React.FC<GalleryCarouselProps> = ({
                 <div className="flex h-full w-full items-center justify-center">
                   <Image
                     src={image.url}
-                    alt="product image"
+                    alt={image.alt_text ?? "product image"}
                     width={900}
                     height={600}
                     className="h-full w-auto max-h-full max-w-full object-contain"

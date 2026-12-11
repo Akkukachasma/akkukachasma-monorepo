@@ -1,0 +1,53 @@
+enum ProductImportType {
+  product_with_images
+  image_zip
+}
+
+enum ProductImportStatus {
+  queued
+  processing
+  completed
+  failed
+  cancelled
+}
+
+enum ProductImportRowStatus {
+  skipped
+  failed
+}
+
+model ProductImportJob {
+  id              String              @id @default(auto()) @map("_id") @db.ObjectId
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+  type            ProductImportType
+  status          ProductImportStatus @default(queued)
+  total_items     Int                 @default(0)
+  processed_items Int                 @default(0)
+  succeeded       Int                 @default(0)
+  skipped         Int                 @default(0)
+  failed          Int                 @default(0)
+  ignored         Int                 @default(0)
+  source_file_key String?
+  excel_file_key  String?
+  user_id         String?             @db.ObjectId
+  overwrite       Boolean             @default(false)
+  error_message   String?
+  started_at      DateTime?
+  finished_at     DateTime?
+  rows            ProductImportRow[]
+}
+
+model ProductImportRow {
+  id         String                @id @default(auto()) @map("_id") @db.ObjectId
+  created_at DateTime              @default(now())
+  job        ProductImportJob      @relation(fields: [job_id], references: [id], onDelete: Cascade)
+  job_id     String                @db.ObjectId
+  row_number Int?
+  file_name  String?
+  sku        String?
+  slot       Int?
+  status     ProductImportRowStatus
+  reason     String?
+  column     String?
+}

@@ -45,6 +45,9 @@ model File {
   fieldname               String
   type                    String?
   url                     String?
+  alt_text                String?
+  /** 0 = thumbnail, 1-4 = extra gallery images. */
+  image_slot              Int?
   is_temp                 Boolean                @default(true)
   user                    User?                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
   user_id                 String?                @unique @db.ObjectId

@@ -41,3 +41,6 @@ yarn-error.log*
 
 # Database backups
 mongodb-backup/
+
+# CodeGraph local index
+.codegraph/
