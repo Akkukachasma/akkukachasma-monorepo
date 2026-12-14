@@ -48,6 +48,28 @@ import { NotificationsDispatchService } from '../notifications/notifications-dis
 import { CartService } from '../cart/cart.service';
 import { CouponService } from '../coupon/coupon.service';
 
+const ORDER_DETAIL_INCLUDE = {
+  address: true,
+  pricing: true,
+  order_items: {
+    include: {
+      taxes: true,
+    },
+  },
+  payment: true,
+  user: {
+    include: {
+      cart: {
+        select: {
+          id: true,
+          coupon_id: true,
+          coupon_quantity_locked: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.OrderInclude;
+
 @Injectable()
 export class OrderService {
   constructor(
@@ -884,27 +906,15 @@ export class OrderService {
   async fetchOrderById(order_id: string, user_id: string) {
     return await this.prisma.order.findFirst({
       where: { id: order_id, user_id },
-      include: {
-        address: true,
-        pricing: true,
-        order_items: {
-          include: {
-            taxes: true,
-          },
-        },
-        payment: true,
-        user: {
-          include: {
-            cart: {
-              select: {
-                id: true,
-                coupon_id: true,
-                coupon_quantity_locked: true,
-              },
-            },
-          },
-        },
-      },
+      include: ORDER_DETAIL_INCLUDE,
+    });
+  }
+
+  /** Lookup by Razorpay order id (`order_…`), used by the payment webhook. */
+  async fetchOrderByRazorpayOrderId(razorpay_order_id: string) {
+    return await this.prisma.order.findFirst({
+      where: { order_id: razorpay_order_id },
+      include: ORDER_DETAIL_INCLUDE,
     });
   }
 

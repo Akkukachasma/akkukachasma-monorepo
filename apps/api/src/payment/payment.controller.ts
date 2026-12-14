@@ -8,7 +8,13 @@ import {
   NotFoundException,
   InternalServerErrorException,
   Logger,
+  Headers,
+  Req,
+  RawBodyRequest,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { Request } from 'express';
+import { PublicApi } from '../auth/decorators/public.decorator';
 import { PaymentService } from './payment.service';
 import { MakePaymentDto, VerifyPaymentDto } from './dto/payment.dto';
 import { OrderService } from '../order/order.service';
@@ -285,130 +291,12 @@ export class PaymentController {
         };
       }
 
-      const isValid = await this.prisma.$transaction(
-        async (prisma) => {
-          // 1. Decrement stock first - if any fails, refund and abort
-          for (const item of order.order_items.filter(isActiveOrderLine)) {
-            const pc = item.product_color as { id?: string };
-            const productColorId = pc?.id;
-            const quantity = item.quantity ?? 1;
-
-            if (!productColorId) continue;
-
-            const { success } = await this.inventoryService.decrementStock(
-              productColorId,
-              quantity,
-              prisma,
-            );
-
-            if (!success) {
-              await this.paymentService.refundPayment(razorpay_payment_id);
-              throw new BadRequestException(
-                'Item went out of stock. Payment has been refunded. Please try again.',
-              );
-            }
-          }
-
-          // 2. Update order status
-          await this.orderService.updateOrder({
-            order_id,
-            data: {
-              status: OrderStatus.confirmed,
-              confirmed_at: new Date(),
-            },
-            prisma,
-          });
-
-          // 3. Update payment status
-          await prisma.orderPayment.update({
-            where: { order_id },
-            data: {
-              paid_at: new Date(),
-              status: PaymentStatus.completed,
-              provider: 'razorpay',
-              transaction_id: razorpay_payment_id,
-              signature: razorpay_signature,
-            },
-          });
-
-          // 4. Coupon redemption
-          const appliedCoupon = order.pricing
-            ?.applied_coupon as unknown as ICalculation['applied_coupon'];
-
-          if (appliedCoupon?.coupon) {
-            await prisma.couponRedemption.create({
-              data: {
-                coupon: {
-                  connect: { id: appliedCoupon.coupon.id },
-                },
-                redeemed_at: new Date(),
-                user: {
-                  connect: { id: tenant.id },
-                },
-              },
-            });
-          }
-
-          // 5. Empty cart — confirm coupon lock (do not restore quantity)
-          const cart = await prisma.cart.findUnique({
-            where: { user_id: tenant.id },
-          });
-          if (cart) {
-            await this.cartService.removeCouponFromCart({
-              cart_id: cart.id,
-              confirm: true,
-              prisma,
-            });
-            await prisma.cart.update({
-              where: { id: cart.id },
-              data: {
-                checkout_initiated: false,
-                items: { deleteMany: {} },
-              },
-            });
-          }
-
-          return true;
-        },
-        {
-          maxWait: 40000,
-          timeout: 60000,
-        },
-      );
-
-      // Invoice must run after the transaction commits: InvoiceService uses the root
-      // Prisma client, so reads inside $transaction would not see payment as completed
-      // and sync on the tx client could miss the invoice row — leaving status stuck unpaid.
-      if (isValid) {
-        try {
-          await this.invoiceService.createInvoiceFromOrder(order_id, tenant.id);
-          await this.invoiceService.syncFromOrderLifecycle(order_id);
-        } catch {
-          // Idempotent - invoice creation logs to activity on failure
-        }
-      }
-
-      this.activityLogger.logSuccess(
-        'Order: payment completed',
-        `Order ${order_id} paid via Razorpay`,
-        {
-          source: 'order',
-          order_id,
-          razorpay_payment_id,
-          user_id: tenant.id,
-        },
+      const isValid = await this.finalizePayment(
+        order,
+        razorpay_payment_id,
+        razorpay_signature,
         tenant.id,
       );
-
-      if (isValid) {
-        try {
-          const full = await this.orderService.fetchOrderById(order_id, tenant.id);
-          await this.notificationDispatch.notifyCustomerOrderConfirmed(full);
-          await this.notificationDispatch.notifyAdminsNewOrder(full);
-        } catch (e: any) {
-          this.logger.warn(`Order confirmation notifications failed: ${e?.message}`);
-        }
-      }
 
       return {
         data: order,
@@ -424,6 +312,229 @@ export class PaymentController {
           'Something went wrong while verifying the payment.',
       );
     }
+  }
+
+  /**
+   * Razorpay webhook (server-to-server). Covers the case where the browser
+   * never reaches POST /payment/verify — tab closed, network drop, handler
+   * not fired — so the payment would otherwise stay `initiated` forever.
+   *
+   * Configure in Dashboard → Webhooks with the same secret as
+   * RAZORPAY_WEBHOOK_SECRET. Events: payment.captured, order.paid, payment.failed.
+   */
+  @Post('webhook')
+  @PublicApi()
+  @ApiOperation({ summary: 'Razorpay webhook (server-to-server)' })
+  async razorpayWebhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('x-razorpay-signature') signature: string,
+    @Headers('x-razorpay-event-id') eventId: string,
+  ): Promise<{ status: string }> {
+    if (!this.paymentService.verifyWebhookSignature(req.rawBody, signature)) {
+      this.activityLogger.logError(
+        'Payment: webhook signature invalid',
+        `Rejected webhook ${eventId ?? 'unknown'}`,
+        { source: 'payment' },
+      );
+      throw new UnauthorizedException('Invalid webhook signature');
+    }
+
+    const event: string = req.body?.event;
+    const payment = req.body?.payload?.payment?.entity;
+    const orderEntity = req.body?.payload?.order?.entity;
+
+    const razorpayOrderId: string | undefined =
+      payment?.order_id ?? orderEntity?.id;
+    const razorpayPaymentId: string | undefined = payment?.id;
+
+    if (!razorpayOrderId) {
+      return { status: 'ignored' };
+    }
+
+    const order =
+      await this.orderService.fetchOrderByRazorpayOrderId(razorpayOrderId);
+
+    if (!order) {
+      this.activityLogger.logError(
+        'Payment: webhook order not found',
+        `No order for ${razorpayOrderId}`,
+        { source: 'payment', event },
+      );
+      return { status: 'ignored' };
+    }
+
+    if (event === 'payment.failed') {
+      this.activityLogger.logError(
+        'Payment: webhook payment failed',
+        `Payment ${razorpayPaymentId} failed for order ${order.id}`,
+        { source: 'payment', order_id: order.id, event },
+        order.user_id,
+      );
+      return { status: 'ok' };
+    }
+
+    if (event !== 'payment.captured' && event !== 'order.paid') {
+      return { status: 'ignored' };
+    }
+
+    // Idempotent: the client-side /verify call usually lands first, and
+    // payment.captured + order.paid both fire for one payment.
+    if (order.status !== 'initiated') {
+      return { status: 'ok' };
+    }
+
+    await this.finalizePayment(
+      order,
+      razorpayPaymentId,
+      null,
+      order.user_id,
+    );
+
+    return { status: 'ok' };
+  }
+
+  /**
+   * Confirm a paid order: decrement stock, mark paid, redeem coupon, empty
+   * cart, then create the invoice and notify. Shared by the client-side
+   * /verify call and the Razorpay webhook. No-op unless status is `initiated`.
+   */
+  private async finalizePayment(
+    order: Awaited<ReturnType<OrderService['fetchOrderById']>>,
+    razorpay_payment_id: string,
+    razorpay_signature: string | null,
+    tenantId: string,
+  ): Promise<boolean> {
+    if (!order || order.status !== 'initiated') return false;
+
+    const order_id = order.id;
+
+    const isValid = await this.prisma.$transaction(
+      async (prisma) => {
+        // 1. Decrement stock first - if any fails, refund and abort
+        for (const item of order.order_items.filter(isActiveOrderLine)) {
+          const pc = item.product_color as { id?: string };
+          const productColorId = pc?.id;
+          const quantity = item.quantity ?? 1;
+
+          if (!productColorId) continue;
+
+          const { success } = await this.inventoryService.decrementStock(
+            productColorId,
+            quantity,
+            prisma,
+          );
+
+          if (!success) {
+            await this.paymentService.refundPayment(razorpay_payment_id);
+            throw new BadRequestException(
+              'Item went out of stock. Payment has been refunded. Please try again.',
+            );
+          }
+        }
+
+        // 2. Update order status
+        await this.orderService.updateOrder({
+          order_id,
+          data: {
+            status: OrderStatus.confirmed,
+            confirmed_at: new Date(),
+          },
+          prisma,
+        });
+
+        // 3. Update payment status
+        await prisma.orderPayment.update({
+          where: { order_id },
+          data: {
+            paid_at: new Date(),
+            status: PaymentStatus.completed,
+            provider: 'razorpay',
+            transaction_id: razorpay_payment_id,
+            // Webhook has no checkout signature; leave the column untouched.
+            ...(razorpay_signature ? { signature: razorpay_signature } : {}),
+          },
+        });
+
+        // 4. Coupon redemption
+        const appliedCoupon = order.pricing
+          ?.applied_coupon as unknown as ICalculation['applied_coupon'];
+
+        if (appliedCoupon?.coupon) {
+          await prisma.couponRedemption.create({
+            data: {
+              coupon: {
+                connect: { id: appliedCoupon.coupon.id },
+              },
+              redeemed_at: new Date(),
+              user: {
+                connect: { id: tenantId },
+              },
+            },
+          });
+        }
+
+        // 5. Empty cart — confirm coupon lock (do not restore quantity)
+        const cart = await prisma.cart.findUnique({
+          where: { user_id: tenantId },
+        });
+        if (cart) {
+          await this.cartService.removeCouponFromCart({
+            cart_id: cart.id,
+            confirm: true,
+            prisma,
+          });
+          await prisma.cart.update({
+            where: { id: cart.id },
+            data: {
+              checkout_initiated: false,
+              items: { deleteMany: {} },
+            },
+          });
+        }
+
+        return true;
+      },
+      {
+        maxWait: 40000,
+        timeout: 60000,
+      },
+    );
+
+    // Invoice must run after the transaction commits: InvoiceService uses the root
+    // Prisma client, so reads inside $transaction would not see payment as completed
+    // and sync on the tx client could miss the invoice row — leaving status stuck unpaid.
+    if (isValid) {
+      try {
+        await this.invoiceService.createInvoiceFromOrder(order_id, tenantId);
+        await this.invoiceService.syncFromOrderLifecycle(order_id);
+      } catch {
+        // Idempotent - invoice creation logs to activity on failure
+      }
+    }
+
+    this.activityLogger.logSuccess(
+      'Order: payment completed',
+      `Order ${order_id} paid via Razorpay`,
+      {
+        source: 'order',
+        order_id,
+        razorpay_payment_id,
+        user_id: tenantId,
+      },
+      tenantId,
+    );
+
+    if (isValid) {
+      try {
+        const full = await this.orderService.fetchOrderById(order_id, tenantId);
+        await this.notificationDispatch.notifyCustomerOrderConfirmed(full);
+        await this.notificationDispatch.notifyAdminsNewOrder(full);
+      } catch (e: any) {
+        this.logger.warn(`Order confirmation notifications failed: ${e?.message}`);
+      }
+    }
+
+    return isValid;
   }
 
   @Get(':id/details')

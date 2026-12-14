@@ -103,6 +103,24 @@ export class PaymentService {
     }
   }
 
+  /**
+   * Verify a Razorpay webhook. The signature is HMAC-SHA256 over the raw
+   * request body using the webhook secret (not the API key secret).
+   */
+  verifyWebhookSignature(rawBody: Buffer, signature: string): boolean {
+    const secret = this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET');
+    if (!secret || !signature || !rawBody?.length) return false;
+
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex');
+
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(signature, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
   async getPayment(paymentId: string) {
     try {
       const payment = await this.razorpay.payments.fetch(paymentId);

@@ -9,7 +9,8 @@ import { ValidationError } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: Razorpay webhook signature is an HMAC over the exact bytes sent.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const config = app.get(ConfigService);
   app.setGlobalPrefix('/v1');
 
