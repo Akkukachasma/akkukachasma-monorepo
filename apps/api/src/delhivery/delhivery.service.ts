@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
 import { InvoiceStatus } from '@prisma/client';
 import { firstValueFrom } from 'rxjs';
+import { SocksProxyAgent } from 'socks-proxy-agent';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityLoggerService } from '../activity/activity-logger.service';
 import { isActiveOrderLine } from '../order/order-item-active';
@@ -62,6 +63,14 @@ const DELHIVERY_TRACK_BASE = 'https://www.delhivery.com/track-v2/package';
 const DELHIVERY_TRACK_API_DEFAULT = 'https://track.delhivery.com/api/v1/packages/json/';
 /** Prod fallback when MANIFEST_ORDER_API is unset. */
 const DELHIVERY_CMU_API_DEFAULT = 'https://track.delhivery.com/api/cmu/create.json';
+
+/**
+ * Delhivery blocks the production VPS IP (403 on every endpoint). Calls go
+ * through the same SSH SOCKS tunnel used for SMS. Set DELIVERY_SOCKS_PROXY to
+ * "direct" (or leave it empty) on machines that are not IP-blocked.
+ */
+const DEFAULT_DELIVERY_SOCKS_PROXY = 'socks5://127.0.0.1:1080';
+const DIRECT_PROXY_VALUES = new Set(['', 'none', 'off', 'direct', 'false']);
 
 const DEFAULT_WEIGHT_GM = 350.0;
 const DEFAULT_LENGTH_CM = 17.0;
@@ -200,6 +209,7 @@ export class DelhiveryService {
   private readonly trackApiUrl: string;
   private readonly pincodeServiceabilityUrl: string;
   private readonly manifestOrderUrl: string;
+  private readonly socksAgent?: SocksProxyAgent;
 
   constructor(
     private readonly configService: ConfigService,
@@ -218,6 +228,25 @@ export class DelhiveryService {
     this.manifestOrderUrl =
       this.configService.get<string>('MANIFEST_ORDER_API') ||
       DELHIVERY_CMU_API_DEFAULT;
+
+    const proxyUrl = (
+      this.configService.get<string>('DELIVERY_SOCKS_PROXY') ??
+      DEFAULT_DELIVERY_SOCKS_PROXY
+    ).trim();
+    if (DIRECT_PROXY_VALUES.has(proxyUrl.toLowerCase())) {
+      this.socksAgent = undefined;
+      this.logger.log('Delhivery calls go direct (SOCKS tunnel disabled)');
+    } else {
+      this.socksAgent = new SocksProxyAgent(proxyUrl);
+      this.logger.log(`Delhivery calls go through SOCKS proxy ${proxyUrl}`);
+    }
+  }
+
+  /** Route through the SOCKS tunnel when Delhivery blocks this host's IP. */
+  private proxyConfig(): { httpsAgent?: SocksProxyAgent; proxy?: false } {
+    return this.socksAgent
+      ? { httpsAgent: this.socksAgent }
+      : { proxy: false as const };
   }
 
   private logActivity(
@@ -286,6 +315,7 @@ export class DelhiveryService {
         this.httpService.get<DelhiveryTrackResponse | string>(url, {
           headers: this.getAuthHeader(),
           timeout: 10000,
+          ...this.proxyConfig(),
         }),
       );
 
@@ -431,6 +461,7 @@ export class DelhiveryService {
             Accept: 'application/json',
           },
           timeout: 10000,
+          ...this.proxyConfig(),
         }),
       );
 
@@ -729,6 +760,7 @@ export class DelhiveryService {
               Accept: 'application/json',
             },
             timeout: 15000,
+            ...this.proxyConfig(),
           },
         ),
       );
