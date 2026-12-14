@@ -72,8 +72,11 @@ export class PaymentController {
       acknowledgeUnverified: !!makePaymentDto.acknowledge_unverified_pincode,
     });
 
+    // Always create a fresh Razorpay order for an unpaid online order. Pricing
+    // can change after a previous attempt (lens change, coupon, item removal),
+    // and Razorpay checkout charges the amount stored on the order, not the
+    // `amount` option sent to the browser.
     if (
-      !order.order_id &&
       order.payment.mode !== PaymentMode.cod &&
       order.payment.status !== 'completed'
     ) {
