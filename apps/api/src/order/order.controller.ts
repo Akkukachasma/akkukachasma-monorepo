@@ -904,7 +904,8 @@ export class OrderController {
       throw new ForbiddenException('Invalid order status');
     }
 
-    if (!order.order_items.find((oi) => oi.id === item_id)) {
+    const orderItem = order.order_items.find((oi) => oi.id === item_id);
+    if (!orderItem) {
       throw new NotFoundException('Order item not found');
     }
 
@@ -912,6 +913,7 @@ export class OrderController {
 
     if (remainingItems.length === 0) {
       await this.prisma.$transaction(async (prisma) => {
+        await this.removeMatchingCartItem(prisma, tenant.id, orderItem);
         await prisma.order.delete({ where: { id: order.id } });
         const userCart = await prisma.cart.findUnique({
           where: { user_id: tenant.id },
@@ -937,6 +939,7 @@ export class OrderController {
     const coupon = appliedCoupon?.coupon ?? null;
 
     await this.prisma.$transaction(async (prisma) => {
+      await this.removeMatchingCartItem(prisma, tenant.id, orderItem);
       await prisma.orderItem.delete({ where: { id: item_id } });
 
       const orderItems = await this.orderService.updateOrderItemsDiscount({
@@ -965,6 +968,42 @@ export class OrderController {
     });
 
     return { success: true, message: 'Item removed successfully' };
+  }
+
+  /**
+   * The checkout order is rebuilt from the cart on every `cart-checkout` call,
+   * so a removed order item must also leave the cart or it reappears.
+   */
+  private async removeMatchingCartItem(
+    prisma: Prisma.TransactionClient,
+    user_id: string,
+    orderItem: {
+      product_color: unknown;
+      power_type: unknown;
+      lens_feature: unknown;
+      lens_detail: unknown;
+    },
+  ) {
+    const productColorId = (orderItem.product_color as { id?: string } | null)
+      ?.id;
+    if (!productColorId) return;
+
+    const cart = await prisma.cart.findUnique({ where: { user_id } });
+    if (!cart) return;
+
+    const match = await prisma.cartItem.findFirst({
+      where: {
+        cart_id: cart.id,
+        product_color_id: productColorId,
+        power_type_id:
+          (orderItem.power_type as { id?: string } | null)?.id ?? null,
+        lens_feature_id:
+          (orderItem.lens_feature as { id?: string } | null)?.id ?? null,
+        lens_detail_id:
+          (orderItem.lens_detail as { id?: string } | null)?.id ?? null,
+      },
+    });
+    if (match) await prisma.cartItem.delete({ where: { id: match.id } });
   }
 
   /** Mongo ObjectId string (admin list / URLs use this, not Razorpay `order_id`). */
