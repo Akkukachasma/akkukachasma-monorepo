@@ -161,6 +161,12 @@ jobs:
             packages/ui/package.json \
             "$SERVER:$REMOTE/"
 
+          # The Prisma client is generated on the server from this schema, so the
+          # schema must travel with the dist that queries it.
+          rsync -avz -e "$SSH_CMD" \
+            apps/api/prisma/ \
+            "$SERVER:$REMOTE/apps/api/prisma/"
+
           rsync -avz --delete -e "$SSH_CMD" \
             api-dist/ \
             "$SERVER:$REMOTE/apps/api/dist/"
@@ -183,6 +189,12 @@ jobs:
 
             export CI=true
             pnpm install --frozen-lockfile
+
+            # Regenerate the client from the schema just rsynced; the dist was
+            # built against it and fails on any field the old client lacks.
+            cd apps/api
+            pnpm exec prisma generate
+            cd ../..
 
             pm2 delete akkukachasma-api 2>/dev/null || true
             pm2 start ecosystem.config.js --only akkukachasma-api
