@@ -107,7 +107,7 @@ export class PaymentService {
    * Verify a Razorpay webhook. The signature is HMAC-SHA256 over the raw
    * request body using the webhook secret (not the API key secret).
    */
-  verifyWebhookSignature(rawBody: Buffer, signature: string): boolean {
+  verifyWebhookSignature(rawBody: Buffer | undefined, signature: string): boolean {
     const secret = this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET');
     if (!secret || !signature || !rawBody?.length) return false;
 

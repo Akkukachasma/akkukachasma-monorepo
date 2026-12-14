@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { BadRequestException, Logger } from '@nestjs/common';
-import { json, urlencoded } from 'express';
+import { json, raw, urlencoded } from 'express';
 import * as cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common/pipes';
@@ -9,8 +9,7 @@ import { ValidationError } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 
 async function bootstrap() {
-  // rawBody: Razorpay webhook signature is an HMAC over the exact bytes sent.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
   app.setGlobalPrefix('/v1');
 
@@ -47,6 +46,9 @@ async function bootstrap() {
     credentials: config.get<string>('CREDENTIALS') === 'true',
   });
 
+  // Razorpay webhook signature is an HMAC over the exact bytes sent, so capture
+  // the raw body for that path before the JSON parser consumes the stream.
+  app.use('/v1/payment/webhook', raw({ type: 'application/json' }));
   app.use(json({ limit: '50mb' }));
   app.use(urlencoded({ limit: '50mb', extended: true }));
   app.use(cookieParser());

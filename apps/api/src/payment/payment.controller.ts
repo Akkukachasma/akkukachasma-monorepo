@@ -10,7 +10,6 @@ import {
   Logger,
   Headers,
   Req,
-  RawBodyRequest,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Request } from 'express';
@@ -326,11 +325,14 @@ export class PaymentController {
   @PublicApi()
   @ApiOperation({ summary: 'Razorpay webhook (server-to-server)' })
   async razorpayWebhook(
-    @Req() req: RawBodyRequest<Request>,
+    @Req() req: Request,
     @Headers('x-razorpay-signature') signature: string,
     @Headers('x-razorpay-event-id') eventId: string,
   ): Promise<{ status: string }> {
-    if (!this.paymentService.verifyWebhookSignature(req.rawBody, signature)) {
+    // express.raw() on this path leaves the untouched bytes in req.body.
+    const rawBody = req.body as Buffer;
+
+    if (!this.paymentService.verifyWebhookSignature(rawBody, signature)) {
       this.activityLogger.logError(
         'Payment: webhook signature invalid',
         `Rejected webhook ${eventId ?? 'unknown'}`,
@@ -339,9 +341,16 @@ export class PaymentController {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
-    const event: string = req.body?.event;
-    const payment = req.body?.payload?.payment?.entity;
-    const orderEntity = req.body?.payload?.order?.entity;
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      throw new BadRequestException('Invalid webhook payload');
+    }
+
+    const event: string = payload?.event;
+    const payment = payload?.payload?.payment?.entity;
+    const orderEntity = payload?.payload?.order?.entity;
 
     const razorpayOrderId: string | undefined =
       payment?.order_id ?? orderEntity?.id;
