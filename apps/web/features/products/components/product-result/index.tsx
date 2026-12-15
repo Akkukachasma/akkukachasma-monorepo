@@ -25,12 +25,10 @@ import {
   DEFAULT_PRODUCT_SORT,
   listingFiltersAreEqual,
   normalizeListingFilters,
-  parseListingFilters,
   parseListingLimit,
   parseListingPage,
   parseListingSort,
   removeFilterValue,
-  writeListingFiltersToSearchParams,
   type ProductSortValue,
 } from "../../lib/parse-listing-query";
 import { EmptyState } from "@/components/empty-state";
@@ -65,8 +63,8 @@ const ProductResult: React.FC<ProductResultProps> = ({
   const searchParams = useSearchParams();
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const [optimisticFilters, setOptimisticFilters] =
-    useState<IProductResultFilters | null>(null);
+  // Filters live in memory only so a page refresh resets them.
+  const [filters, setFilters] = useState<IProductResultFilters>({});
   const [pendingAction, setPendingAction] = useState<
     | { type: "apply" }
     | { type: "remove"; field: keyof IProductResultFilters; value: string | number }
@@ -79,10 +77,6 @@ const ProductResult: React.FC<ProductResultProps> = ({
     () => new URLSearchParams(searchParamsString),
     [searchParamsString],
   );
-  const filters = useMemo(
-    () => parseListingFilters(urlSearchParams),
-    [urlSearchParams],
-  );
   const sort = useMemo(
     () => parseListingSort(urlSearchParams.get("sort")),
     [urlSearchParams],
@@ -92,22 +86,13 @@ const ProductResult: React.FC<ProductResultProps> = ({
     urlSearchParams.get("limit"),
     initialPagination.pageSize,
   );
-  const effectiveFilters =
-    isPending && optimisticFilters !== null ? optimisticFilters : filters;
-
-  useEffect(() => {
-    if (!isPending) {
-      setOptimisticFilters(null);
-      setPendingAction(null);
-    }
-  }, [isPending]);
+  const effectiveFilters = filters;
 
   const updateListingParams = useCallback(
     (
       next: {
         page?: number;
         limit?: number;
-        filters?: IProductResultFilters;
         sort?: ProductSortValue;
       },
       mode: "push" | "replace" = "push",
@@ -115,10 +100,6 @@ const ProductResult: React.FC<ProductResultProps> = ({
       const params = new URLSearchParams(searchParamsString);
       let resetPage = false;
 
-      if (next.filters !== undefined) {
-        writeListingFiltersToSearchParams(params, next.filters);
-        resetPage = true;
-      }
       if (next.sort !== undefined) {
         if (next.sort === DEFAULT_PRODUCT_SORT) params.delete("sort");
         else params.set("sort", next.sort);
@@ -166,20 +147,12 @@ const ProductResult: React.FC<ProductResultProps> = ({
         | { type: "clear" },
     ) => {
       const normalized = normalizeListingFilters(next);
-      const base =
-        isPending && optimisticFilters !== null ? optimisticFilters : filters;
-      if (listingFiltersAreEqual(base, normalized)) return false;
-      setOptimisticFilters(normalized);
+      if (listingFiltersAreEqual(filters, normalized)) return false;
+      setFilters(normalized);
       setPendingAction(action);
-      updateListingParams({ filters: normalized });
       return true;
     },
-    [
-      filters,
-      isPending,
-      optimisticFilters,
-      updateListingParams,
-    ],
+    [filters],
   );
 
   const handleFiltersChange = useCallback(
@@ -232,6 +205,10 @@ const ProductResult: React.FC<ProductResultProps> = ({
     initialFilters,
     initialSort,
   });
+
+  useEffect(() => {
+    if (!isFetching) setPendingAction(null);
+  }, [isFetching]);
 
   useEffect(() => {
     if (!isFetching && total > 0 && page > totalPages) {
@@ -369,8 +346,8 @@ const ProductResult: React.FC<ProductResultProps> = ({
         onClearFilters={handleClearFilters}
         onRemoveFilter={handleRemoveFilter}
         pendingChip={pendingChip}
-        isClearing={isPending && pendingAction?.type === "clear"}
-        isApplying={isPending && pendingAction?.type === "apply"}
+        isClearing={pendingAction?.type === "clear"}
+        isApplying={pendingAction?.type === "apply"}
       />
       <div className="app-container grid grid-cols-12 min-h-[80vh] gap-4 pb-20 md:pb-4">
         <div
@@ -402,7 +379,7 @@ const ProductResult: React.FC<ProductResultProps> = ({
         initialSearchParams={initialSearchParams}
         initialFilters={initialData.filters}
         currentFilters={effectiveFilters}
-        isApplying={isPending && pendingAction?.type === "apply"}
+        isApplying={pendingAction?.type === "apply"}
         onApply={handleFiltersChange}
       />
     </>
