@@ -131,52 +131,47 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
 
   const toggleShape = (id: string) => {
     setPendingToggleKey(`shape:${id}`);
-    setShapeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(shapeIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setShapeIds(next);
+    onApply(buildFilters(next, colorIds, frameWidths, lensWidths, frameSizes));
   };
 
   const toggleColor = (id: string) => {
     setPendingToggleKey(`color:${id}`);
-    setColorIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(colorIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setColorIds(next);
+    onApply(buildFilters(shapeIds, next, frameWidths, lensWidths, frameSizes));
   };
 
   const toggleFrameWidth = (val: number) => {
     setPendingToggleKey(`frame_width:${val}`);
-    setFrameWidths((prev) => {
-      const next = new Set(prev);
-      if (next.has(val)) next.delete(val);
-      else next.add(val);
-      return next;
-    });
+    const next = new Set(frameWidths);
+    if (next.has(val)) next.delete(val);
+    else next.add(val);
+    setFrameWidths(next);
+    onApply(buildFilters(shapeIds, colorIds, next, lensWidths, frameSizes));
   };
 
   const toggleLensWidth = (val: number) => {
     setPendingToggleKey(`lens_width:${val}`);
-    setLensWidths((prev) => {
-      const next = new Set(prev);
-      if (next.has(val)) next.delete(val);
-      else next.add(val);
-      return next;
-    });
+    const next = new Set(lensWidths);
+    if (next.has(val)) next.delete(val);
+    else next.add(val);
+    setLensWidths(next);
+    onApply(buildFilters(shapeIds, colorIds, frameWidths, next, frameSizes));
   };
 
   const toggleFrameSize = (val: string) => {
     setPendingToggleKey(`frame_size:${val}`);
-    setFrameSizes((prev) => {
-      const next = new Set(prev);
-      if (next.has(val)) next.delete(val);
-      else next.add(val);
-      return next;
-    });
+    const next = new Set(frameSizes);
+    if (next.has(val)) next.delete(val);
+    else next.add(val);
+    setFrameSizes(next);
+    onApply(buildFilters(shapeIds, colorIds, frameWidths, lensWidths, next));
   };
 
   const handleClearAll = () => {

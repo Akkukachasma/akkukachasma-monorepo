@@ -778,10 +778,13 @@ export class ProductService {
           productColor.product.frame_material,
         );
 
-      // Extract nested color strings
-      distinctColors.forEach((color) => {
+    }
+
+    // Extract nested color strings
+    if (productColors.length > 0) {
+      for (const color of distinctColors) {
         if (color) colorsMap.set(color.id, color);
-      });
+      }
     }
 
     return {
