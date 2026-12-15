@@ -23,6 +23,7 @@ import type {
 } from "@/lib/types";
 import type { IProductResultFilters } from "@/store/product-results.slice";
 import { cn } from "@/lib/utils";
+import SpinnerIcon from "@/components/icons/SpinnerIcon";
 import {
   PRODUCT_SORT_OPTIONS,
   countActiveFilterValues,
@@ -115,6 +116,9 @@ interface ProductListingToolbarProps {
     field: keyof IProductResultFilters,
     value: string | number,
   ) => void;
+  pendingChip?: ListingFilterChip | null;
+  isClearing?: boolean;
+  isApplying?: boolean;
 }
 
 const ProductListingToolbar: React.FC<ProductListingToolbarProps> = ({
@@ -126,6 +130,9 @@ const ProductListingToolbar: React.FC<ProductListingToolbarProps> = ({
   onChangeSort,
   onClearFilters,
   onRemoveFilter,
+  pendingChip = null,
+  isClearing = false,
+  isApplying = false,
 }) => {
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [isStuck, setIsStuck] = useState(false);
@@ -213,7 +220,11 @@ const ProductListingToolbar: React.FC<ProductListingToolbarProps> = ({
                 : "Open filters"
             }
           >
-            <SlidersHorizontal className="size-4" />
+            {isApplying || isClearing ? (
+              <SpinnerIcon className="size-4" />
+            ) : (
+              <SlidersHorizontal className="size-4" />
+            )}
             <span>
               Filter{activeCount > 0 ? ` (${activeCount})` : ""}
             </span>
@@ -233,8 +244,13 @@ const ProductListingToolbar: React.FC<ProductListingToolbarProps> = ({
                 size="sm"
                 className="h-9 gap-2"
                 onClick={onOpenFilters}
+                aria-busy={isApplying || isClearing}
               >
-                <SlidersHorizontal className="size-4" />
+                {isApplying || isClearing ? (
+                  <SpinnerIcon className="size-4" />
+                ) : (
+                  <SlidersHorizontal className="size-4" />
+                )}
                 Filters
                 {activeCount > 0 ? (
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
@@ -254,12 +270,31 @@ const ProductListingToolbar: React.FC<ProductListingToolbarProps> = ({
                   <X className="size-3.5 shrink-0" />
                 </button>
               ))}
-              {activeCount > 0 ? (
+              {pendingChip && !chips.some((c) => c.key === pendingChip.key) ? (
+                <button
+                  type="button"
+                  disabled
+                  aria-busy="true"
+                  aria-label={`Removing ${pendingChip.label} filter`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-muted/30 px-3 text-xs font-medium text-muted-foreground opacity-70"
+                >
+                  <span className="max-w-[16rem] truncate line-through">
+                    {pendingChip.label}
+                  </span>
+                  <SpinnerIcon className="size-3.5 shrink-0" />
+                </button>
+              ) : null}
+              {activeCount > 0 || isClearing ? (
                 <button
                   type="button"
                   onClick={onClearFilters}
-                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  disabled={isClearing}
+                  aria-busy={isClearing}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-70"
                 >
+                  {isClearing ? (
+                    <SpinnerIcon className="size-3.5 shrink-0" />
+                  ) : null}
                   Clear all
                 </button>
               ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import SpinnerIcon from "@/components/icons/SpinnerIcon";
 import {
   Sheet,
   SheetContent,
@@ -27,7 +28,9 @@ interface FilterSheetProps {
   initialSearchParams?: ISearchParams;
   initialFilters?: ICategoryProductFilters;
   currentFilters: IProductResultFilters;
-  onApply: (filters: IProductResultFilters) => void;
+  isApplying?: boolean;
+  /** Returns true when a navigation/loading transition actually started. */
+  onApply: (filters: IProductResultFilters) => boolean;
 }
 
 const FilterSheet: React.FC<FilterSheetProps> = ({
@@ -37,9 +40,14 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   initialSearchParams,
   initialFilters,
   currentFilters,
+  isApplying = false,
   onApply,
 }) => {
   const isMobile = useIsMobile();
+  const [submittingAction, setSubmittingAction] = useState<
+    "apply" | "clear" | null
+  >(null);
+  const [pendingToggleKey, setPendingToggleKey] = useState<string | null>(null);
   const [shapeIds, setShapeIds] = useState<Set<string>>(
     new Set(currentFilters.shape_ids ?? [])
   );
@@ -64,12 +72,28 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
     ...(frameSizes.size ? { frame_size: Array.from(frameSizes) } : {}),
   };
 
-  const { data: availableFilters, isLoading } = useFetchAvailableFilters(
+  const {
+    data: availableFilters,
+    isLoading,
+    isFetching: isFiltersFetching,
+  } = useFetchAvailableFilters(
     endpoint,
     pendingFilters,
     initialSearchParams,
     open
   );
+
+  useEffect(() => {
+    if (!isFiltersFetching) setPendingToggleKey(null);
+  }, [isFiltersFetching]);
+
+  useEffect(() => {
+    if (!submittingAction) return;
+    if (!isApplying) {
+      setSubmittingAction(null);
+      onOpenChange(false);
+    }
+  }, [isApplying, submittingAction, onOpenChange]);
 
   const filters: ICategoryProductFilters =
     availableFilters ?? initialFilters ?? {};
@@ -106,6 +130,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   };
 
   const toggleShape = (id: string) => {
+    setPendingToggleKey(`shape:${id}`);
     setShapeIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -115,6 +140,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   };
 
   const toggleColor = (id: string) => {
+    setPendingToggleKey(`color:${id}`);
     setColorIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -124,6 +150,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   };
 
   const toggleFrameWidth = (val: number) => {
+    setPendingToggleKey(`frame_width:${val}`);
     setFrameWidths((prev) => {
       const next = new Set(prev);
       if (next.has(val)) next.delete(val);
@@ -133,6 +160,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   };
 
   const toggleLensWidth = (val: number) => {
+    setPendingToggleKey(`lens_width:${val}`);
     setLensWidths((prev) => {
       const next = new Set(prev);
       if (next.has(val)) next.delete(val);
@@ -142,6 +170,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   };
 
   const toggleFrameSize = (val: string) => {
+    setPendingToggleKey(`frame_size:${val}`);
     setFrameSizes((prev) => {
       const next = new Set(prev);
       if (next.has(val)) next.delete(val);
@@ -156,12 +185,16 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
     setFrameWidths(new Set());
     setLensWidths(new Set());
     setFrameSizes(new Set());
-    onApply({});
-    onOpenChange(false);
+    const started = onApply({});
+    if (!started) {
+      onOpenChange(false);
+      return;
+    }
+    setSubmittingAction("clear");
   };
 
   const handleApply = () => {
-    onApply(
+    const started = onApply(
       buildFilters(
         shapeIds,
         colorIds,
@@ -170,7 +203,11 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
         frameSizes
       )
     );
-    onOpenChange(false);
+    if (!started) {
+      onOpenChange(false);
+      return;
+    }
+    setSubmittingAction("apply");
   };
 
   return (
@@ -197,18 +234,28 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
             <div className="space-y-3">
               <Label>Shape</Label>
               <div className="flex flex-col gap-2">
-                {filters.shapes.map((s) => (
-                  <label
-                    key={s.id}
-                    className="flex items-center gap-2 cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={shapeIds.has(s.id)}
-                      onCheckedChange={() => toggleShape(s.id)}
-                    />
-                    <span className="text-sm">{s.title}</span>
-                  </label>
-                ))}
+                {filters.shapes.map((s) => {
+                  const isTogglePending =
+                    isFiltersFetching && pendingToggleKey === `shape:${s.id}`;
+                  return (
+                    <label
+                      key={s.id}
+                      className={cn(
+                        "flex items-center gap-2 cursor-pointer",
+                        isTogglePending && "opacity-70"
+                      )}
+                    >
+                      <Checkbox
+                        checked={shapeIds.has(s.id)}
+                        onCheckedChange={() => toggleShape(s.id)}
+                      />
+                      <span className="text-sm">{s.title}</span>
+                      {isTogglePending ? (
+                        <SpinnerIcon className="size-3.5 shrink-0 text-primary" />
+                      ) : null}
+                    </label>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -225,14 +272,25 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
                       key={fs}
                       type="button"
                       onClick={() => toggleFrameSize(fs)}
+                      aria-busy={
+                        isFiltersFetching &&
+                        pendingToggleKey === `frame_size:${fs}`
+                      }
                       className={cn(
-                        "px-3 py-1.5 rounded-md border text-sm transition-colors",
+                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm transition-colors",
                         frameSizes.has(fs)
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-input hover:bg-accent"
+                          : "border-input hover:bg-accent",
+                        isFiltersFetching &&
+                          pendingToggleKey === `frame_size:${fs}` &&
+                          "opacity-70"
                       )}
                     >
                       {fs.replace(/_/g, " ")}
+                      {isFiltersFetching &&
+                      pendingToggleKey === `frame_size:${fs}` ? (
+                        <SpinnerIcon className="size-3.5 shrink-0" />
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -252,11 +310,17 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
                       key={c.id}
                       type="button"
                       onClick={() => toggleColor(c.id)}
+                      aria-busy={
+                        isFiltersFetching && pendingToggleKey === `color:${c.id}`
+                      }
                       className={cn(
                         "flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm transition-colors",
                         colorIds.has(c.id)
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-input hover:bg-accent"
+                          : "border-input hover:bg-accent",
+                        isFiltersFetching &&
+                          pendingToggleKey === `color:${c.id}` &&
+                          "opacity-70"
                       )}
                     >
                       <span
@@ -266,6 +330,10 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
                       {c.name
                         ? c.name.charAt(0).toUpperCase() + c.name.slice(1)
                         : c.color}
+                      {isFiltersFetching &&
+                      pendingToggleKey === `color:${c.id}` ? (
+                        <SpinnerIcon className="size-3.5 shrink-0" />
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -285,14 +353,25 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
                       key={w}
                       type="button"
                       onClick={() => toggleFrameWidth(w)}
+                      aria-busy={
+                        isFiltersFetching &&
+                        pendingToggleKey === `frame_width:${w}`
+                      }
                       className={cn(
-                        "px-3 py-1.5 rounded-md border text-sm transition-colors",
+                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm transition-colors",
                         frameWidths.has(w)
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-input hover:bg-accent"
+                          : "border-input hover:bg-accent",
+                        isFiltersFetching &&
+                          pendingToggleKey === `frame_width:${w}` &&
+                          "opacity-70"
                       )}
                     >
                       {w}
+                      {isFiltersFetching &&
+                      pendingToggleKey === `frame_width:${w}` ? (
+                        <SpinnerIcon className="size-3.5 shrink-0" />
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -312,14 +391,25 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
                       key={w}
                       type="button"
                       onClick={() => toggleLensWidth(w)}
+                      aria-busy={
+                        isFiltersFetching &&
+                        pendingToggleKey === `lens_width:${w}`
+                      }
                       className={cn(
-                        "px-3 py-1.5 rounded-md border text-sm transition-colors",
+                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm transition-colors",
                         lensWidths.has(w)
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-input hover:bg-accent"
+                          : "border-input hover:bg-accent",
+                        isFiltersFetching &&
+                          pendingToggleKey === `lens_width:${w}` &&
+                          "opacity-70"
                       )}
                     >
                       {w}
+                      {isFiltersFetching &&
+                      pendingToggleKey === `lens_width:${w}` ? (
+                        <SpinnerIcon className="size-3.5 shrink-0" />
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -333,14 +423,24 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
             variant="outline"
             className="flex-1 sm:flex-none"
             onClick={handleClearAll}
+            disabled={submittingAction !== null}
+            aria-busy={submittingAction === "clear"}
           >
+            {submittingAction === "clear" ? (
+              <SpinnerIcon className="mr-2 size-4" />
+            ) : null}
             Clear all
           </Button>
           <Button
             type="button"
             className="flex-1 sm:flex-none"
             onClick={handleApply}
+            disabled={submittingAction !== null}
+            aria-busy={submittingAction === "apply"}
           >
+            {submittingAction === "apply" ? (
+              <SpinnerIcon className="mr-2 size-4" />
+            ) : null}
             Apply
           </Button>
         </SheetFooter>
