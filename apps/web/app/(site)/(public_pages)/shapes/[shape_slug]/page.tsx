@@ -4,15 +4,19 @@ import ENDPOINTS from "@/lib/endpoints";
 import { stripHtmlForMeta } from "@/lib/utils";
 import { fetchShapeBySlug, fetchShapeProducts } from "@/services/shape.service";
 import {
+  parseListingFilters,
   parseListingLimit,
   parseListingPage,
+  parseListingSort,
+  searchParamsRecordToURLSearchParams,
+  sortToApiParam,
 } from "@/features/products/lib/parse-listing-query";
 import type { Metadata } from "next";
 import { cache } from "react";
 
 interface ShapeResultPageProps {
   params: Promise<{ shape_slug: string }>;
-  searchParams: Promise<{ page?: string; limit?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 const SITE_NAME = "Akku Ka Chasma";
@@ -87,14 +91,20 @@ const ShapeResultPage = async ({
 }: ShapeResultPageProps) => {
   const { shape_slug } = await params;
   const sp = await searchParams;
-  const page = parseListingPage(sp.page);
-  const pageSize = parseListingLimit(sp.limit);
+  const urlParams = searchParamsRecordToURLSearchParams(sp);
+  const page = parseListingPage(urlParams.get("page"));
+  const pageSize = parseListingLimit(urlParams.get("limit"));
+  const filters = parseListingFilters(urlParams);
+  const sort = parseListingSort(urlParams.get("sort"));
+  const sortBy = sortToApiParam(sort);
 
   const [shape, data] = await Promise.all([
     getShape(shape_slug),
     fetchShapeProducts(shape_slug, {
       page,
       page_size: pageSize,
+      ...filters,
+      ...(sortBy ? { sort_by: sortBy } : {}),
     }),
   ]);
 
@@ -104,6 +114,8 @@ const ShapeResultPage = async ({
         endpoint={ENDPOINTS.products.shape_products(shape_slug)}
         initialData={data}
         initialPagination={{ page, pageSize }}
+        initialFilters={filters}
+        initialSort={sort}
       />
       {shape ? (
         <ListingEntityContent

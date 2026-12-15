@@ -28,7 +28,11 @@ export const getCategories = async (): Promise<
 
 export const fetchCategoryProducts = async (
   category_slug: string,
-  filters?: IProductResultFilters & { page?: number; page_size?: number }
+  filters?: IProductResultFilters & {
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+  }
 ): Promise<ICategoryProductsResponse<ISeparatedProduct>> => {
   const queryString = filters
     ? generateQueryString(filters as GenerateQueryStringParams)

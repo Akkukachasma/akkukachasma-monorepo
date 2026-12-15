@@ -53,6 +53,11 @@ export const SORT_BY_DEFAULTS = [
   'name_asc',
   'name_desc',
   'recently_updated',
+  'recommended',
+  'price_asc',
+  'price_desc',
+  'newest',
+  'discount_desc',
 ];
 
 export const ERR_TYPES = {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Sheet,
   SheetContent,
@@ -17,8 +17,8 @@ import { ICategoryProductFilters } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useFetchAvailableFilters } from "./useFetchAvailableFilters";
 import type { ISearchParams } from "@/store/product-results.slice";
-import { ChevronRight } from "lucide-react";
-import { DialogClose } from "@/components/ui/dialog";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { normalizeListingFilters } from "@/features/products/lib/parse-listing-query";
 
 interface FilterSheetProps {
   open: boolean;
@@ -39,6 +39,7 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   currentFilters,
   onApply,
 }) => {
+  const isMobile = useIsMobile();
   const [shapeIds, setShapeIds] = useState<Set<string>>(
     new Set(currentFilters.shape_ids ?? [])
   );
@@ -73,6 +74,11 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
   const filters: ICategoryProductFilters =
     availableFilters ?? initialFilters ?? {};
 
+  const currentFiltersKey = useMemo(
+    () => JSON.stringify(normalizeListingFilters(currentFilters)),
+    [currentFilters]
+  );
+
   useEffect(() => {
     if (!open) return;
     setShapeIds(new Set(currentFilters.shape_ids ?? []));
@@ -80,7 +86,8 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
     setFrameWidths(new Set(currentFilters.frame_width ?? []));
     setLensWidths(new Set(currentFilters.lens_width ?? []));
     setFrameSizes(new Set(currentFilters.frame_size ?? []));
-  }, [currentFilters, open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentFiltersKey, open]);
 
   const buildFilters = (
     s: Set<string>,
@@ -98,57 +105,52 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
     return out;
   };
 
-  const applyFilters = (
-    s: Set<string>,
-    c: Set<string>,
-    fw: Set<number>,
-    lw: Set<number>,
-    fs: Set<string>
-  ) => {
-    setShapeIds(s);
-    setColorIds(c);
-    setFrameWidths(fw);
-    setLensWidths(lw);
-    setFrameSizes(fs);
-    onApply(buildFilters(s, c, fw, lw, fs));
-  };
-
   const toggleShape = (id: string) => {
-    const next = new Set(shapeIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    applyFilters(next, colorIds, frameWidths, lensWidths, frameSizes);
+    setShapeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const toggleColor = (id: string) => {
-    const next = new Set(colorIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    applyFilters(shapeIds, next, frameWidths, lensWidths, frameSizes);
+    setColorIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const toggleFrameWidth = (val: number) => {
-    const next = new Set(frameWidths);
-    if (next.has(val)) next.delete(val);
-    else next.add(val);
-    applyFilters(shapeIds, colorIds, next, lensWidths, frameSizes);
+    setFrameWidths((prev) => {
+      const next = new Set(prev);
+      if (next.has(val)) next.delete(val);
+      else next.add(val);
+      return next;
+    });
   };
 
   const toggleLensWidth = (val: number) => {
-    const next = new Set(lensWidths);
-    if (next.has(val)) next.delete(val);
-    else next.add(val);
-    applyFilters(shapeIds, colorIds, frameWidths, next, frameSizes);
+    setLensWidths((prev) => {
+      const next = new Set(prev);
+      if (next.has(val)) next.delete(val);
+      else next.add(val);
+      return next;
+    });
   };
 
   const toggleFrameSize = (val: string) => {
-    const next = new Set(frameSizes);
-    if (next.has(val)) next.delete(val);
-    else next.add(val);
-    applyFilters(shapeIds, colorIds, frameWidths, lensWidths, next);
+    setFrameSizes((prev) => {
+      const next = new Set(prev);
+      if (next.has(val)) next.delete(val);
+      else next.add(val);
+      return next;
+    });
   };
 
-  const handleReset = () => {
+  const handleClearAll = () => {
     setShapeIds(new Set());
     setColorIds(new Set());
     setFrameWidths(new Set());
@@ -158,20 +160,34 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
     onOpenChange(false);
   };
 
-  const hasAnyFilter =
-    shapeIds.size > 0 ||
-    colorIds.size > 0 ||
-    frameWidths.size > 0 ||
-    lensWidths.size > 0 ||
-    frameSizes.size > 0;
+  const handleApply = () => {
+    onApply(
+      buildFilters(
+        shapeIds,
+        colorIds,
+        frameWidths,
+        lensWidths,
+        frameSizes
+      )
+    );
+    onOpenChange(false);
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent showCloseIcon={false} side="right" className="w-full flex flex-col gap-6 overflow-auto sm:max-w-sm border-none">
-        <SheetHeader className="flex-shrink-0">
+      <SheetContent
+        side={isMobile ? "bottom" : "left"}
+        className={cn(
+          "flex flex-col gap-0 p-0",
+          isMobile
+            ? "h-[100dvh] max-h-[100dvh] w-full max-w-none border-t-0"
+            : "w-full max-w-md border-r sm:max-w-md"
+        )}
+      >
+        <SheetHeader className="flex-shrink-0 border-b px-5 py-4 pr-12 text-left">
           <SheetTitle>Filters</SheetTitle>
         </SheetHeader>
-        <div className="flex flex-col gap-6 py-6 overflow-auto pl-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-5 py-5">
           {isLoading && (
             <p className="text-sm text-muted-foreground">Loading filters…</p>
           )}
@@ -311,19 +327,23 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
             </>
           )}
         </div>
-        {hasAnyFilter && (
-          <SheetFooter className="flex-row gap-2 sm:gap-0 flex-shrink-0">
-            <Button variant="outline" onClick={handleReset}>
-              Reset
-            </Button>
-          </SheetFooter>
-        )}
-        <DialogClose asChild>
-          <Button type="button" className="absolute w-8 h-12 -left-2 top-1/2 -translate-y-1/2 px-0 py-0">
-            <ChevronRight className="size-4" />
-            <span className="sr-only">Close filters sheet</span>
+        <SheetFooter className="flex-row gap-2 border-t bg-background px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1 sm:flex-none"
+            onClick={handleClearAll}
+          >
+            Clear all
           </Button>
-        </DialogClose>
+          <Button
+            type="button"
+            className="flex-1 sm:flex-none"
+            onClick={handleApply}
+          >
+            Apply
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

@@ -231,10 +231,29 @@ export class ProductService {
       field: Prisma.ProductOrderByWithRelationInput,
     ): Prisma.ProductColorOrderByWithRelationInput => ({ product: field });
     switch (sort_by) {
-      case 'created_asc':
-        return [...popularity, productField({ created_at: 'asc' })];
+      case 'price_asc':
+        return [
+          ...popularity,
+          productField({ price: 'asc' }),
+          productField({ created_at: 'desc' }),
+        ];
+      case 'price_desc':
+        return [
+          ...popularity,
+          productField({ price: 'desc' }),
+          productField({ created_at: 'desc' }),
+        ];
+      case 'discount_desc':
+        return [
+          ...popularity,
+          productField({ discount_percent: 'desc' }),
+          productField({ created_at: 'desc' }),
+        ];
+      case 'newest':
       case 'created_desc':
         return [...popularity, productField({ created_at: 'desc' })];
+      case 'created_asc':
+        return [...popularity, productField({ created_at: 'asc' })];
       case 'name_asc':
         return [...popularity, productField({ model_name: 'asc' })];
       case 'name_desc':

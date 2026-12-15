@@ -1,8 +1,5 @@
-import React, { useEffect } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { getApiClient } from "@/lib/api";
-import { useAppDispatch, useAppSelector } from "@/store";
-import { setTotal } from "@/store/product-results.slice";
 import { generateQueryString } from "@/lib/utils";
 import type {
   IProductResultFilters,
@@ -13,7 +10,13 @@ import type {
   ICategoryProductsResponse,
   ISeparatedProduct,
 } from "@/lib/types";
-import { DEFAULT_PRODUCT_PAGE_SIZE } from "../lib/parse-listing-query";
+import {
+  DEFAULT_PRODUCT_PAGE_SIZE,
+  DEFAULT_PRODUCT_SORT,
+  filtersToComparableKey,
+  sortToApiParam,
+  type ProductSortValue,
+} from "../lib/parse-listing-query";
 
 export type SeparatedProductsPageData = {
   items: ISeparatedProduct[];
@@ -23,55 +26,50 @@ export type SeparatedProductsPageData = {
   filters?: ICategoryProductFilters;
 };
 
-/** Serializes filters for use in queryKey (stable string representation) */
-function filtersToKey(filters: IProductResultFilters): string {
-  return JSON.stringify(filters ?? {});
-}
-
 export type UseSeparatedProductsArgs = {
   endpoint: string;
   initialData: ICategoryProductsResponse<ISeparatedProduct>;
   initialSearchParams?: ISearchParams;
+  filters?: IProductResultFilters;
+  sortBy?: ProductSortValue;
   page: number;
   pageSize: number;
   /** When provided, `initialData` is used as `initialData` for this page only. */
   initialPagination?: { page: number; pageSize: number };
+  initialFilters?: IProductResultFilters;
+  initialSort?: ProductSortValue;
 };
 
 const useSeparatedProducts = ({
   endpoint,
   initialData,
   initialSearchParams,
+  filters = {},
+  sortBy = DEFAULT_PRODUCT_SORT,
   page,
   pageSize,
   initialPagination = { page: 1, pageSize: DEFAULT_PRODUCT_PAGE_SIZE },
+  initialFilters = {},
+  initialSort = DEFAULT_PRODUCT_SORT,
 }: UseSeparatedProductsArgs) => {
-  const dispatch = useAppDispatch();
   const api = getApiClient();
-  const { sort_by, total, filters, searchParams } = useAppSelector(
-    (store) => store.productResultStore,
-  );
 
   const isSearchEndpoint = endpoint.includes("/search");
   const effectiveSearchParams: ISearchParams | undefined = isSearchEndpoint
-    ? searchParams && Object.keys(searchParams).length > 0
-      ? searchParams
-      : initialSearchParams
+    ? initialSearchParams
     : undefined;
 
-  const hasNoFilters = !filters || Object.keys(filters).length === 0;
+  const filtersKey = filtersToComparableKey(filters);
+  const initialFiltersKey = filtersToComparableKey(initialFilters);
+  const apiSortBy = sortToApiParam(sortBy);
+
   const canUseInitialData =
-    hasNoFilters &&
     initialData?.data != null &&
     initialData?.total != null &&
     page === initialPagination.page &&
-    pageSize === initialPagination.pageSize;
-
-  useEffect(() => {
-    if (canUseInitialData && initialData.total != null) {
-      dispatch(setTotal(initialData.total));
-    }
-  }, [canUseInitialData, initialData?.total, dispatch]);
+    pageSize === initialPagination.pageSize &&
+    filtersKey === initialFiltersKey &&
+    sortBy === initialSort;
 
   const searchParamsKey = isSearchEndpoint
     ? JSON.stringify(effectiveSearchParams ?? {})
@@ -92,8 +90,8 @@ const useSeparatedProducts = ({
     queryKey: [
       "separated-products",
       endpoint,
-      sort_by,
-      filtersToKey(filters),
+      apiSortBy ?? "",
+      filtersKey,
       searchParamsKey,
       page,
       pageSize,
@@ -102,7 +100,7 @@ const useSeparatedProducts = ({
       const params: Record<string, string | number | string[] | undefined> = {
         page,
         page_size: pageSize,
-        ...(sort_by ? { sort_by } : {}),
+        ...(apiSortBy ? { sort_by: apiSortBy } : {}),
         ...(isSearchEndpoint && effectiveSearchParams?.category_slug
           ? { category_slug: effectiveSearchParams.category_slug }
           : {}),
@@ -130,7 +128,6 @@ const useSeparatedProducts = ({
       const queryString = generateQueryString(params);
       const response = await api.get(`${endpoint}?${queryString}`);
       const body = response?.data as ICategoryProductsResponse<ISeparatedProduct>;
-      dispatch(setTotal(body?.total ?? 0));
       return {
         items: body?.data ?? [],
         total: body?.total ?? 0,
@@ -144,7 +141,8 @@ const useSeparatedProducts = ({
   });
 
   const data = query.data?.items ?? [];
-  const resolvedTotal = query.data?.total ?? total;
+  const resolvedTotal =
+    query.data?.total ?? (canUseInitialData ? initialData.total : 0);
   const totalPages = Math.max(1, Math.ceil((resolvedTotal || 0) / pageSize));
 
   return {
@@ -153,7 +151,7 @@ const useSeparatedProducts = ({
     totalPages,
     page: query.data?.page ?? page,
     pageSize: query.data?.page_size ?? pageSize,
-    filters: query.data?.filters,
+    filters: query.data?.filters ?? initialData.filters,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isError: query.isError,

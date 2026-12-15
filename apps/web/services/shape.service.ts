@@ -5,6 +5,7 @@ import {
   generateQueryString,
   type GenerateQueryStringParams,
 } from "@/lib/utils";
+import type { IProductResultFilters } from "@/store/product-results.slice";
 
 const api = getApiClient();
 
@@ -15,7 +16,11 @@ export const fetchShapeBySlug = async (slug: string): Promise<IShape> => {
 
 export const fetchShapeProducts = async (
   shape_slug: string,
-  extra?: { page?: number; page_size?: number },
+  extra?: IProductResultFilters & {
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+  },
 ) => {
   const qs = extra
     ? generateQueryString(extra as GenerateQueryStringParams)

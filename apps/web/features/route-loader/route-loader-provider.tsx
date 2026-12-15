@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ROUTE_LOADER_CONFIG } from "./config";
@@ -19,13 +19,24 @@ import {
   type RouteLoaderContextValue,
 } from "./route-loader-context";
 import {
-  buildRouteKey,
-  buildRouteKeyFromWindow,
   isInternalNavigationAnchor,
-  isSameRouteHref,
   scheduleAfterMinVisible,
   type LoaderPhase,
 } from "./transition-manager";
+
+function isSamePathnameHref(
+  href: string,
+  currentPathname: string,
+  origin: string,
+): boolean {
+  if (!href || href.startsWith("#")) return true;
+  try {
+    const url = new URL(href, origin);
+    return url.pathname === currentPathname;
+  } catch {
+    return false;
+  }
+}
 
 interface RouteLoaderProviderInnerProps {
   children: ReactNode;
@@ -33,8 +44,7 @@ interface RouteLoaderProviderInnerProps {
 
 function RouteLoaderProviderInner({ children }: RouteLoaderProviderInnerProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const routeKey = buildRouteKey(pathname, searchParams);
+  const routeKey = pathname;
 
   const [phase, setPhase] = useState<LoaderPhase>("idle");
   const [progress, setProgress] = useState<number | null>(null);
@@ -155,7 +165,7 @@ function RouteLoaderProviderInner({ children }: RouteLoaderProviderInnerProps) {
       if (!href) return;
 
       if (
-        isSameRouteHref(href, routeKeyRef.current, window.location.origin)
+        isSamePathnameHref(href, routeKeyRef.current, window.location.origin)
       ) {
         return;
       }
@@ -170,7 +180,7 @@ function RouteLoaderProviderInner({ children }: RouteLoaderProviderInnerProps) {
   // Browser back/forward — URL updates before React; avoid restarting an in-flight transition.
   useEffect(() => {
     const handlePopState = () => {
-      const nextKey = buildRouteKeyFromWindow();
+      const nextKey = window.location.pathname;
       if (nextKey === routeKeyRef.current) {
         if (phaseRef.current !== "idle") {
           completeNavigationRef.current();
@@ -275,8 +285,8 @@ interface RouteLoaderProviderProps {
  * Detection strategy:
  * 1. Capture internal <a> clicks (capture phase) → show overlay immediately.
  * 2. Listen to popstate for back/forward.
- * 3. usePathname + useSearchParams → detect committed navigation; enforce min visible duration.
- * 4. Programmatic router.push without prior click still triggers via route key change.
+ * 3. usePathname → detect committed page transitions; enforce min visible duration.
+ * 4. Programmatic router.push without prior click still triggers via pathname change.
  */
 export function RouteLoaderProvider({ children }: RouteLoaderProviderProps) {
   return (

@@ -7,15 +7,19 @@ import {
   fetchCategoryProducts,
 } from "@/services/category.service";
 import {
+  parseListingFilters,
   parseListingLimit,
   parseListingPage,
+  parseListingSort,
+  searchParamsRecordToURLSearchParams,
+  sortToApiParam,
 } from "@/features/products/lib/parse-listing-query";
 import type { Metadata } from "next";
 import { cache } from "react";
 
 interface CategoryResultPageProps {
   params: Promise<{ category_slug: string }>;
-  searchParams: Promise<{ page?: string; limit?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 const SITE_NAME = "Akku Ka Chasma";
@@ -92,14 +96,20 @@ const CategoryResultPage = async ({
 }: CategoryResultPageProps) => {
   const { category_slug } = await params;
   const sp = await searchParams;
-  const page = parseListingPage(sp.page);
-  const pageSize = parseListingLimit(sp.limit);
+  const urlParams = searchParamsRecordToURLSearchParams(sp);
+  const page = parseListingPage(urlParams.get("page"));
+  const pageSize = parseListingLimit(urlParams.get("limit"));
+  const filters = parseListingFilters(urlParams);
+  const sort = parseListingSort(urlParams.get("sort"));
+  const sortBy = sortToApiParam(sort);
 
   const [category, data] = await Promise.all([
     getCategory(category_slug),
     fetchCategoryProducts(category_slug, {
       page,
       page_size: pageSize,
+      ...filters,
+      ...(sortBy ? { sort_by: sortBy } : {}),
     }),
   ]);
 
@@ -109,6 +119,8 @@ const CategoryResultPage = async ({
         endpoint={ENDPOINTS.products.category_products(category_slug)}
         initialData={data}
         initialPagination={{ page, pageSize }}
+        initialFilters={filters}
+        initialSort={sort}
       />
       {category ? (
         <ListingEntityContent
