@@ -45,7 +45,9 @@ export class PermissionGuard implements CanActivate {
 
     const allowed = requiredPermissions.some((p) => permissions.includes(p));
     if (!allowed) {
-      throw new ForbiddenException('Insufficient permissions');
+      throw new ForbiddenException(
+        'You do not have permission to perform this action. Please sign in with an account that has the required access.',
+      );
     }
 
     return true;

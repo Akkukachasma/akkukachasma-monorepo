@@ -11,7 +11,7 @@ import { purchaseSchema } from "../purchase.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import useSessionStorage from "@/hooks/use-session-storage";
 import SelectLensDetail from "./SelectLensDetail";
-import { useLoggedInUser } from "@/features/auth";
+import { useIsLoggedInCustomer } from "@/features/auth";
 import SelectLensFeature from "./SelectLensFeature";
 import SetPrescription from "./SetPrescription";
 import { IProductColor } from "@/lib/types";
@@ -39,8 +39,7 @@ const ProceedToPurchase: React.FC<ProceedToPurchaseProps> = ({
   isMobile,
   triggerClassName,
 }) => {
-  const { data: user, isLoading: authLoading } = useLoggedInUser();
-  const isGuest = !authLoading && !user;
+  const isCustomer = useIsLoggedInCustomer();
   const {
     value: purchaseStore,
     setValue: setPurchaseStore,
@@ -91,11 +90,12 @@ const ProceedToPurchase: React.FC<ProceedToPurchaseProps> = ({
     const action = submitActionRef.current;
     submitActionRef.current = "cart";
     if (action === "checkout") {
-      // Use addToCart when guest or auth still loading — checkout() requires auth
-      if (isGuest || authLoading) {
-        addToCart({ ...formData, redirectTo: "checkout" });
-      } else {
+      // Public cart add works for guests and non-customer accounts; only
+      // confirmed customers should call the role-protected checkout endpoint.
+      if (isCustomer) {
         checkout(formData);
+      } else {
+        addToCart({ ...formData, redirectTo: "checkout" });
       }
     } else {
       addToCart(formData);

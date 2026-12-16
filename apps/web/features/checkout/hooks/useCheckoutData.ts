@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getApiClient } from "@/lib/api";
 import ENDPOINTS from "@/lib/endpoints";
+import { CUSTOMER_ROLE_CODES } from "@/lib/constants";
 import { useLoggedInUser } from "@/features/auth";
 import { IGetCheckoutResponse } from "@/components/checkout/OrderItems";
 import { ICartItem } from "@/components/cart/CartItem";
@@ -49,8 +50,19 @@ export function isOrderCheckout(
 }
 
 export function useCheckoutData() {
-  const { data: user, isLoading: authLoading } = useLoggedInUser();
-  const isGuest = !authLoading && !user;
+  const {
+    data: user,
+    isLoading: authLoading,
+    isFetched,
+    isError,
+  } = useLoggedInUser();
+  // Only confirmed customers may call the protected checkout endpoints.
+  const isCustomer =
+    !authLoading &&
+    isFetched &&
+    !isError &&
+    (user?.roles?.some((role) => CUSTOMER_ROLE_CODES.includes(role)) ?? false);
+  const isGuest = !isCustomer;
   const api = getApiClient();
 
   const runAttachAndCartCheckout = async () => {
@@ -74,7 +86,7 @@ export function useCheckoutData() {
       // after login merge, and rebuilds coupon pricing when still valid.
       return runAttachAndCartCheckout();
     },
-    enabled: !isGuest,
+    enabled: isCustomer,
   });
 
   const cartPreviewQuery = useQuery({
@@ -83,7 +95,7 @@ export function useCheckoutData() {
       const res = await api.get(ENDPOINTS.cart.checkout_preview);
       return res.data?.data as ICheckoutPreviewResponse;
     },
-    enabled: isGuest,
+    enabled: !authLoading && !isCustomer,
   });
 
   if (isGuest) {

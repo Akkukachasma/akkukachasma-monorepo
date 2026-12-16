@@ -7,13 +7,14 @@ import { Button, ProcessIndicator } from "../ui/button";
 import useCartCheckout from "@/lib/mutations/order/useCartCheckout";
 import Link from "next/link";
 import { useAppSelector } from "@/store";
-import { useLoggedInUser } from "@/features/auth";
+import { useIsLoggedInCustomer, useLoggedInUser } from "@/features/auth";
 import { Skeleton } from "../ui/skeleton";
 import { cn } from "@/lib/utils";
 
 const CalculationAndCheckout = () => {
-  const { data: user, isLoading: authLoading } = useLoggedInUser();
-  const isGuest = !authLoading && !user;
+  const { isLoading: authLoading } = useLoggedInUser();
+  const isCustomer = useIsLoggedInCustomer();
+  const isGuest = !isCustomer;
 
   const { data, isFetching } = useFetch<IGetCartResponse>({
     endpoint: ENDPOINTS.cart.fetch_items,

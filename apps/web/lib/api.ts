@@ -79,6 +79,17 @@ export const getErrorMessage = (error: RequestError) => {
   const status = error?.response?.status;
   const code = error?.response?.data?.code;
   const lower = String(message ?? "").toLowerCase();
+  if (status === 403 || lower.includes("insufficient permission")) {
+    return "You do not have permission to perform this action. Please sign in with a customer account and try again.";
+  }
+  if (
+    status === 401 &&
+    (lower.includes("access denied") ||
+      lower.includes("authentication token not found") ||
+      lower.includes("user not authenticated"))
+  ) {
+    return "Your session has expired. Please sign in again.";
+  }
   if (
     code === "UPLOAD_FILE_TOO_LARGE" ||
     status === 413 ||

@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import useCheckout from "@/features/select-lens/mutations/useCheckout";
 import useAddProductToCart from "@/features/select-lens/mutations/useAddProductToCart";
-import { useLoggedInUser } from "@/features/auth";
+import { useIsLoggedInCustomer } from "@/features/auth";
 import { cn } from "@/lib/utils";
 
 interface BuyNowProps {
@@ -13,8 +13,7 @@ interface BuyNowProps {
 }
 
 const BuyNow = ({ product_color_id, disabled, className }: BuyNowProps) => {
-  const { data: user, isLoading: authLoading } = useLoggedInUser();
-  const isGuest = !authLoading && !user;
+  const isCustomer = useIsLoggedInCustomer();
 
 
   const { mutate: checkout, isPending: isCheckingOut } = useCheckout();
@@ -28,13 +27,12 @@ const BuyNow = ({ product_color_id, disabled, className }: BuyNowProps) => {
       frame_only: true,
       save_prescription: false,
     };
-    // Use addToCart when guest or auth still loading — checkout() requires auth
-    // and would 401 for guests. addToCart works for both and redirects to checkout.
-    if (isGuest || authLoading) {
-      
-      addToCart({ ...payload, redirectTo: "checkout" });
-    } else {
+    // Public cart add works for guests and non-customer accounts; only
+    // confirmed customers should call the role-protected checkout endpoint.
+    if (isCustomer) {
       checkout(payload);
+    } else {
+      addToCart({ ...payload, redirectTo: "checkout" });
     }
   };
 
