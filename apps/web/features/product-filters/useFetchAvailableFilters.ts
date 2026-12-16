@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getApiClient } from "@/lib/api";
 import { generateQueryString } from "@/lib/utils";
 import type {
@@ -74,5 +74,6 @@ export function useFetchAvailableFilters(
       return response.data?.filters ?? {};
     },
     enabled: enabled,
+    placeholderData: keepPreviousData,
   });
 }

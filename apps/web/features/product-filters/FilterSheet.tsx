@@ -220,9 +220,11 @@ const FilterSheet: React.FC<FilterSheetProps> = ({
           <SheetTitle>Filters</SheetTitle>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-5 py-5">
-          {isLoading && (
-            <p className="text-sm text-muted-foreground">Loading filters…</p>
-          )}
+          {isLoading &&
+            !availableFilters &&
+            Object.keys(initialFilters ?? {}).length === 0 && (
+              <p className="text-sm text-muted-foreground">Loading filters…</p>
+            )}
 
           {/* Shape */}
           {filters?.shapes && filters.shapes.length > 0 && (

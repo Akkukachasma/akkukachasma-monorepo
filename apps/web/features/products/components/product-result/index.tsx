@@ -377,7 +377,7 @@ const ProductResult: React.FC<ProductResultProps> = ({
         onOpenChange={setFilterSheetOpen}
         endpoint={endpoint}
         initialSearchParams={initialSearchParams}
-        initialFilters={initialData.filters}
+        initialFilters={availableFilters ?? initialData.filters}
         currentFilters={effectiveFilters}
         isApplying={pendingAction?.type === "apply"}
         onApply={handleFiltersChange}
