@@ -314,8 +314,7 @@ export class AuthController {
     if (!details) {
       return { success: false, data: null };
     }
-    const roles =
-      (details as any)?.user_roles?.map((ur: any) => ur.role?.code).filter(Boolean) ?? [];
+    const roles = await this.rbacService.getRolesForUser(details.id);
     const permissions = await this.rbacService.getPermissionsForUser(details.id);
     return {
       success: true,

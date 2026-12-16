@@ -48,6 +48,37 @@ export class AuthService {
     private readonly activityLogger: ActivityLoggerService,
   ) {}
 
+  private async ensureCustomerRole() {
+    return this.prisma.role.upsert({
+      where: { code: 'customer' },
+      create: {
+        code: 'customer',
+        name: 'Customer',
+        description: 'Customer',
+        is_system_role: true,
+        is_active: true,
+      },
+      update: { is_active: true },
+    });
+  }
+
+  /** Repair accounts created before RBAC seeding (no active role). */
+  private async ensureCustomerRoleForUser(
+    userId: string,
+    roles: string[],
+  ): Promise<string[]> {
+    if (roles.length > 0) return roles;
+    const customerRole = await this.ensureCustomerRole();
+    await this.prisma.userRole.upsert({
+      where: {
+        user_id_role_id: { user_id: userId, role_id: customerRole.id },
+      },
+      create: { user_id: userId, role_id: customerRole.id },
+      update: {},
+    });
+    return this.rbacService.getRolesForUser(userId);
+  }
+
   async findUserByEmail(email: string) {
     return await this.prisma.user.findUnique({
       where: { email },
@@ -72,9 +103,7 @@ export class AuthService {
   async createUser(data: SignupDto) {
     const { credentials, ...rest } = data;
     credentials.password = await hashString(credentials.password);
-    const customerRole = await this.prisma.role.findUnique({
-      where: { code: 'customer' },
-    });
+    const customerRole = await this.ensureCustomerRole();
     const user = await this.prisma.user.create({
       data: {
         ...rest,
@@ -154,7 +183,8 @@ export class AuthService {
       });
     }
 
-    const roles = await this.rbacService.getRolesForUser(user.id);
+    let roles = await this.rbacService.getRolesForUser(user.id);
+    roles = await this.ensureCustomerRoleForUser(user.id, roles);
     const isAdmin = roles.includes('admin');
     if (!isAdmin && !user.email_verified) {
       this.activityLogger.logWarning(
@@ -207,9 +237,7 @@ export class AuthService {
     });
 
     if (!user) {
-      const customerRole = await this.prisma.role.findUnique({
-        where: { code: 'customer' },
-      });
+      const customerRole = await this.ensureCustomerRole();
       const fullName = [profile.firstName, profile.lastName]
         .filter(Boolean)
         .join(' ')
@@ -237,7 +265,8 @@ export class AuthService {
       });
     }
 
-    const roles = await this.rbacService.getRolesForUser(user.id);
+    let roles = await this.rbacService.getRolesForUser(user.id);
+    roles = await this.ensureCustomerRoleForUser(user.id, roles);
     return { ...user, roles };
   }
 
@@ -312,7 +341,7 @@ export class AuthService {
     await this.prisma.phoneOtp.delete({ where: { phone_number: phoneNumber } });
 
     // Find or create user
-    const customerRole = await this.prisma.role.findUnique({ where: { code: 'customer' } });
+    const customerRole = await this.ensureCustomerRole();
 
     let user = await this.prisma.user.findUnique({ where: { phone_number: phoneNumber } });
     if (!user) {
@@ -338,7 +367,8 @@ export class AuthService {
       });
     }
 
-    const roles = await this.rbacService.getRolesForUser(user.id);
+    let roles = await this.rbacService.getRolesForUser(user.id);
+    roles = await this.ensureCustomerRoleForUser(user.id, roles);
     return { user, roles };
   }
 }

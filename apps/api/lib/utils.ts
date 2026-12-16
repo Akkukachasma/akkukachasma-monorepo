@@ -52,6 +52,18 @@ export const compareString = async (
   return await bcrypt.compare(plainPassword, hashedPassword);
 };
 
+/** Clear a legacy host-only duplicate that can shadow the domain cookie. */
+const clearHostOnlyDuplicate = (
+  response: Response,
+  name: string,
+  options: ReturnType<typeof getCookieOptions>,
+): void => {
+  if (!options.domain) return;
+  const hostOnlyOptions = { ...options };
+  delete hostOnlyOptions.domain;
+  response.clearCookie(name, hostOnlyOptions);
+};
+
 export const setCookie = (
   response: Response,
   {
@@ -61,8 +73,11 @@ export const setCookie = (
   }: { data: any; age?: number; name?: string },
   cookieEnv: CookieEnv,
 ): void => {
-  response.cookie(name ?? TOKENS.auth_token, data, {
-    ...getCookieOptions(cookieEnv),
+  const cookieName = name ?? TOKENS.auth_token;
+  const options = getCookieOptions(cookieEnv);
+  clearHostOnlyDuplicate(response, cookieName, options);
+  response.cookie(cookieName, data, {
+    ...options,
     maxAge: age ?? MAX_AGES[TOKENS.auth_token],
   });
 };
@@ -72,9 +87,10 @@ export const removeCookie = (
   name: string | undefined,
   cookieEnv: CookieEnv,
 ): void => {
-  response.clearCookie(name ?? TOKENS.auth_token, {
-    ...getCookieOptions(cookieEnv),
-  });
+  const cookieName = name ?? TOKENS.auth_token;
+  const options = getCookieOptions(cookieEnv);
+  clearHostOnlyDuplicate(response, cookieName, options);
+  response.clearCookie(cookieName, options);
 };
 
 // collects working duration details from the querystring value

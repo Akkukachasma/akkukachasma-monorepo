@@ -90,8 +90,8 @@ export class AuthGuard implements CanActivate {
   private extractTokenFromHeader(request: Request): string | null {
     try {
       return (
-        request.cookies[TOKENS.auth_token] ||
         request.headers['authorization']?.split(' ')[1] ||
+        request.cookies?.[TOKENS.auth_token] ||
         null
       );
     } catch {
